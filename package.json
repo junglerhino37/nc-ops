@@ -2,7 +2,7 @@
   "name": "nc-ops",
   "displayName": "NC Ops — CNC operations & cycle time",
   "description": "Bookmarks for every operation in a posted CNC / G-code program, with a predicted run time per operation from a look-ahead acceleration model, shown in the editor and in a panel that follows your scroll.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "softjaw",
   "author": {
     "name": "Chris Rouxel",

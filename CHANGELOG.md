@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-11-28)
+
+- README: short clips of jumping between operations, the runtime panel following the scroll, and turning the
+  inline times on and off.
+
 ## 0.1.0 (2026-11-28)
 
 First release.

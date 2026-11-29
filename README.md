@@ -9,6 +9,23 @@ runtime at the line you're looking at, so you can hold it up against the control
 
 ![NC Ops: the operations list, the time on each op's line, and the runtime panel](images/overview.jpg)
 
+## See it work
+
+**Jump between operations.** Click a bookmark and the editor goes to that operation. The runtime panel and the
+status bar follow.
+
+![Clicking operations in the list jumps the editor to each one](images/jump.gif)
+
+**Scroll, and the runtime follows.** Here the view scrolls from the end of one operation into the next: the panel
+switches op, the list moves its highlight, and the predicted runtime climbs.
+
+![Scrolling through the program: the runtime panel follows](images/scroll.gif)
+
+**Times on or off.** The clock button in the panel title, or the clock in the status bar, shows or hides the time
+on each operation's line.
+
+![Turning the inline operation times off and on](images/toggle.gif)
+
 ## What you get
 
 - **Operations, as bookmarks.** One entry per operation, with its time and tool. Click one to jump to it. Step
