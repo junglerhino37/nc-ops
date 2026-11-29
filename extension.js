@@ -4,6 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const model = require("./model.js");
+const calibrate = require("./calibrate.js");
 
 const cache = new Map(); // uri -> {version, result}
 let machine = { params: {}, source: "built-in defaults", file: null };
@@ -14,6 +15,7 @@ function cfg() { return vscode.workspace.getConfiguration("ncOps"); }
 function isNc(doc) {
   if (!doc || doc.uri.scheme === "output") return false;
   if (doc.languageId === "gcode") return true;
+  if (doc.isUntitled && /(NC OPS TEST)/.test(doc.lineAt(Math.min(1, doc.lineCount - 1)).text)) return true;
   const ext = path.extname(doc.fileName).toLowerCase();
   return (cfg().get("fileExtensions") || []).map((e) => e.toLowerCase()).includes(ext);
 }
@@ -142,6 +144,7 @@ class TimelineView {
     view.webview.onDidReceiveMessage((m) => {
       if (m.type === "goto") vscode.commands.executeCommand("ncOps.goto", m.line);
       if (m.type === "ready") { this.last = null; update(true); }
+      if (m.type === "calibrate") vscode.commands.executeCommand("ncOps.calibrate");
     });
     view.onDidChangeVisibility(() => { if (view.visible) { this.last = null; update(true); } });
   }
@@ -176,6 +179,7 @@ function html(webview) {
   .row .t { font-variant-numeric: tabular-nums; }
   .mini { height: 3px; margin-top: 3px; background: var(--vscode-progressBar-background); opacity: .55; border-radius: 2px; }
   .foot { margin-top: 10px; }
+  .fit { margin-top: 8px; } .fit a { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: none; }
   .empty { padding: 12px 0; }
 </style></head><body>
 <div id="root" class="empty muted">Open a posted NC program (.hnc, .nc …) to see its operations.</div>
@@ -198,7 +202,9 @@ function html(webview) {
         + '<div class="row"><span class="n">' + esc(o.name) + '</span><span class="t">' + esc(o.dur) + '</span></div>'
         + '<div class="row muted small"><span class="n">' + esc(o.tool) + '</span><span class="t">@ ' + esc(o.startHms) + '</span></div>'
         + '<div class="mini" style="width:' + (100 * o.seconds / max).toFixed(1) + '%"></div></li>').join('') + '</ul>'
-        + '<div class="foot muted small" id="ft"></div>';
+        + '<div class="foot muted small" id="ft"></div>'
+        + '<div class="fit small"><a id="fitLink">Times off on your machine? Fit them to it</a></div>';
+      document.getElementById('fitLink').addEventListener('click', () => vscode.postMessage({type: 'calibrate'}));
       document.querySelectorAll('li').forEach(li => li.addEventListener('click', () => vscode.postMessage({type: 'goto', line: +li.dataset.line})));
     }
     document.getElementById('rt').textContent = s.hereHms;
@@ -272,6 +278,9 @@ function topLine(editor, r) {
 
 function update(force) {
   const editor = ncEditor();
+  // a webview (the calibration wizard) or another file in front: keep showing the last program
+  if (!editor && tree.doc && !tree.doc.isClosed && !force) return;
+  if (!editor && tree.doc && !tree.doc.isClosed) { tree.refresh(); return; }
   if (!editor) {
     tree.items = []; tree.doc = null; tree.refresh();
     treeView.message = "Open a posted NC program to list its operations.";
@@ -331,9 +340,10 @@ function activate(ctx) {
 
   const goto = (line) => {
     const editor = ncEditor();
-    if (!editor) return;
+    const doc = editor ? editor.document : tree.doc;
+    if (!doc || doc.isClosed) return;
     const pos = new vscode.Position(line, 0);
-    vscode.window.showTextDocument(editor.document, { viewColumn: editor.viewColumn, preserveFocus: false }).then((ed) => {
+    vscode.window.showTextDocument(doc, { viewColumn: editor ? editor.viewColumn : undefined, preserveFocus: false }).then((ed) => {
       ed.selection = new vscode.Selection(pos, pos);
       ed.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.AtTop);
     });
@@ -358,6 +368,10 @@ function activate(ctx) {
     vscode.commands.registerCommand("ncOps.toggleFollow", () => flip("followScroll")),
     vscode.commands.registerCommand("ncOps.refresh", () => { loadMachine(); cache.clear(); refreshAll(); }),
     vscode.commands.registerCommand("ncOps.showTimeline", () => vscode.commands.executeCommand("ncOps.timeline.focus")),
+    vscode.commands.registerCommand("ncOps.calibrate", () => calibrate.open(ctx, {
+      ncDocument: () => { const ed = ncEditor(); if (ed) return ed.document; return vscode.workspace.textDocuments.find(isNc) || null; },
+      isNc, params: () => Object.assign({}, model.DEFAULTS, machine.params), opHeader: opHeaderRegex,
+    })),
   );
 
   let scrollTimer = null, editTimer = null;

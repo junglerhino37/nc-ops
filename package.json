@@ -2,7 +2,7 @@
   "name": "nc-ops",
   "displayName": "NC Ops — CNC operations & cycle time",
   "description": "Bookmarks for every operation in a posted CNC / G-code program, with a predicted run time per operation from a look-ahead acceleration model, shown in the editor and in a panel that follows your scroll.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "softjaw",
   "author": {
     "name": "Chris Rouxel",
@@ -56,7 +56,7 @@
     "onStartupFinished"
   ],
   "scripts": {
-    "test": "node test/model.test.js && node test/smoke.js",
+    "test": "node test/model.test.js && node test/fit.test.js && node test/smoke.js && node test/calibrate.smoke.js",
     "demo": "node scripts/make-demo.js",
     "package": "npx --yes @vscode/vsce@3.2.1 package -o nc-ops.vsix"
   },
@@ -126,6 +126,12 @@
         "command": "ncOps.showTimeline",
         "title": "Show runtime panel",
         "category": "NC Ops"
+      },
+      {
+        "command": "ncOps.calibrate",
+        "title": "Fit times to my machine…",
+        "category": "NC Ops",
+        "icon": "$(beaker)"
       }
     ],
     "menus": {
@@ -159,6 +165,11 @@
           "command": "ncOps.toggleFollow",
           "when": "view == ncOps.ops",
           "group": "more@2"
+        },
+        {
+          "command": "ncOps.calibrate",
+          "when": "view == ncOps.ops",
+          "group": "navigation@5"
         }
       ],
       "commandPalette": [

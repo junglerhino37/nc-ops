@@ -38,6 +38,8 @@ on each operation's line.
   also shows which operation you're in, how far through it you are, and the time left. The op list scrolls along
   with you.
 - **Bookmark marks** in the gutter and the scrollbar, so op boundaries are easy to see in a 300,000-line file.
+- **A calibration wizard** that fits the times to your machine from the run times your control shows: no numbers to
+  look up.
 
 ![Scrolled into an operation: the runtime panel shows 3:20 into 9:38](images/runtime-follows-scroll.jpg)
 
@@ -91,11 +93,36 @@ CAM estimates (Fusion's included) ignore acceleration.
 
 On the program they were fitted on, the model lands within 1 s of the control on every stretch of cutting.
 
-### Fit it to your machine
+### Fit it to your machine: the wizard
 
-Run a program, photograph the control's runtime at a few blocks, and compare with **Runtime here** at the same N
-numbers. For a stretch of plain cutting (no tool change in it), raise the acceleration if NC Ops is too slow and lower
-it if it's too fast. Stretches that cross a tool change then give you the tool change time.
+You don't need to know any of these numbers. Click the **beaker** in the Operations panel title (or *NC Ops: Fit
+times to my machine…*, or the link under the runtime panel):
+
+1. **Run a program and note the run time** the control shows at the end. That one time is enough to start. For
+   sharper numbers, also note the clock at the start of an operation or two; the wizard lists every place you can
+   read it.
+2. **Type the times in**, the way the control shows them (`0:33:50`).
+3. Click **Work out my machine's numbers.** NC Ops back-solves the acceleration, corner tolerance, tool change time
+   and cycle-start time that fit your times. It shows each reading before and after, and saves the numbers with one
+   click.
+
+No timed run yet? **Make a test program** creates a 4-minute air cut with Z at machine home and no spindle. It has
+five short sections (long feeds, tiny back-and-forth hops, corners, arcs, rapids, plus tool changes if you like),
+each ending at an M0 stop where you read the clock. **Try it with example readings** walks you through the whole
+thing with times from a made-up machine. Those example numbers can't be saved by accident.
+
+![The calibration wizard: example readings in, the machine's numbers out](images/calibrate.gif)
+
+How it works: between two readings, the real time is the planner's motion time plus a whole number of tool changes,
+Z homes and the start. For each acceleration and corner tolerance, those fixed costs are solved by least squares.
+Each one is held near its current value when your readings can't tell it apart, so one total time won't throw the
+tool change time off. On the program the defaults came from, its six photos of the control give 43.5 in/s² (against
+the 45 fitted by hand) and land every photo within a second.
+
+**Share your numbers** from the result: it opens a GitHub issue with them, so the next person with your machine can
+skip the test.
+
+### A machine file
 
 To share one set of numbers across projects, or to keep them in version control, put them in a machine file and
 point **`ncOps.machineFile`** at it (`~` and `${workspaceFolder}` work). NC Ops watches the file, so new numbers
