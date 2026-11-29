@@ -63,7 +63,20 @@ is drawn in full, and the others go faint. You can also hide them or show them a
 
 ![Rapids off, other ops hidden, colored by tool, top view, programmed points](images/toolpath-toggles.gif)
 
-**Up to here** draws only the moves up to the editor's line, so scrolling down the program plays it back.
+**Play it.** Type a line (or leave the box empty to start at the editor's line) and press **▶ Play**, or press
+space. The tool moves along the path at the speed the time model predicts, so a finishing pass crawls and a rapid
+flies. The slider sets the speed from 1× (real time) to 1000×, and the clock shows the predicted runtime, tool changes
+included. With **Editor follows** on, the editor moves along with the tool. **■** stops and goes back to following the
+editor.
+
+![Playing Pocket1 at 20×: the tool runs along the path, the clock counts, and the legend marks the op](images/toolpath-play.gif)
+
+The **legend** says what each color means. Coloring by op lists the operations with their times, and you can click
+one to go to it. Coloring by tool lists the tools with their descriptions from the program's header.
+
+![Colored by tool, with the legend listing T1 to T4](images/toolpath-legend.png)
+
+**Up to here** draws only the moves up to the editor's line, so scrolling down the program plays it back too.
 
 ![Up to here: the toolpath grows as the line moves down the program](images/toolpath-upto.gif)
 
@@ -86,8 +99,8 @@ machines), with the plane's X and Y vectors, or with Euler angles.
   with you.
 - **Bookmark marks** in the gutter and the scrollbar, so op boundaries are easy to see in a 300,000-line file.
 - **Color-coded G-code**: rapids red, cuts blue, stops highlighted, with a hover that explains each code.
-- **The toolpath in 3D**, which spins, hides rapids and points, plays the program back up to your line, and goes to
-  the line of any move you click.
+- **The toolpath in 3D**, which spins, hides rapids and points, plays the program at its predicted speed, has a
+  legend, and goes to the line of any move you click.
 - **A calibration wizard** that fits the times to your machine from the run times your control shows: no numbers to
   look up.
 

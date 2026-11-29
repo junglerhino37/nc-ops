@@ -10,7 +10,8 @@
 
   // ---------- settings the viewer remembers ----------
   const saved = vscode.getState() || {};
-  const ui = Object.assign({ feed: true, rapid: true, points: false, others: "dim", upTo: false, color: "op" }, saved.ui || {});
+  const ui = Object.assign({ feed: true, rapid: true, points: false, others: "dim", upTo: false, color: "op", legend: true, speed: 4, follow: true }, saved.ui || {});
+  if (!(ui.speed >= 0 && ui.speed <= 9)) ui.speed = 4;
   function save() { vscode.setState({ ui, cam: prog ? { file: prog.file, cam } : null }); }
 
   // ---------- program data ----------
@@ -119,6 +120,7 @@
   }
 
   function buildOverlay() {
+    if (play.active) { buildPlayOverlay(); return; }
     // the moves of the editor's line, bright, and the tool: a dot at its tip and its axis
     if (!prog || cur.seg1 <= cur.seg0) { overlay.count = 0; return; }
     const k = cur.seg1 - cur.seg0;
@@ -224,8 +226,8 @@
     if (ui.points) { bind(points); gl.uniform1f(U.uRound, 1); segs(points, (i) => prog.ptBefore[i], 3.5 * dpr); gl.uniform1f(U.uRound, 0); }
     gl.disable(gl.DEPTH_TEST);
     bind(axes); gl.uniform1f(U.uFeed, 1); gl.uniform1f(U.uRapid, 1); range(axes, 0, axes.count, 0.9);
+    buildOverlay();                 // the tool axis is sized to the view
     if (overlay.count) {
-      buildOverlay();               // the tool axis is sized to the view
       bind(overlay); range(overlay, 0, overlay.count, 1);
       gl.uniform1f(U.uRound, 1); gl.uniform1f(U.uSize, 9 * dpr);
       gl.drawArrays(gl.POINTS, overlay.count - 2, 1);
@@ -234,19 +236,132 @@
   }
   // what's drawn: `full` at full strength, `dim` faint. Others = show: everything; dim / hide: the editor's op full and
   // the rest faint or gone. "Up to here" stops at the editor's line and leaves out what comes after it.
+  // While playing, the playhead stands in for the editor's line, with "up to here" on: what's been cut so far.
   function ranges() {
-    const n = prog.n, inOp = ui.others !== "show" && cur.op >= 0;
-    const a = inOp ? prog.opSeg[cur.op] : 0, opEnd = inOp ? prog.opSeg[cur.op + 1] : n;
+    const n = prog.n, op = play.active ? (play.seg < n ? prog.opOf[play.seg] : prog.ops.length - 1) : cur.op;
+    const inOp = ui.others !== "show" && op >= 0;
+    const a = inOp ? prog.opSeg[op] : 0, opEnd = inOp ? prog.opSeg[op + 1] : n;
     let b = opEnd;
-    if (ui.upTo && cur.line >= 0) b = Math.min(opEnd, Math.max(a, cur.seg1 > cur.seg0 ? cur.seg1 : firstSegAfter(cur.line)));
+    const upTo = ui.upTo || play.active;
+    if (play.active) b = Math.min(opEnd, Math.max(a, play.seg));
+    else if (ui.upTo && cur.line >= 0) b = Math.min(opEnd, Math.max(a, cur.seg1 > cur.seg0 ? cur.seg1 : firstSegAfter(cur.line)));
     const dim = [];
-    if (ui.others === "dim" && inOp) { dim.push([0, a]); if (!ui.upTo) dim.push([opEnd, n]); }
+    if (ui.others === "dim" && inOp) { dim.push([0, a]); if (!upTo) dim.push([opEnd, n]); }
     return { full: [a, b], dim };
   }
   function firstSegAfter(line) { // first segment whose line is > line
     let lo = 0, hi = prog.n;
     while (lo < hi) { const m = (lo + hi) >> 1; if (prog.line[m] <= line) lo = m + 1; else hi = m; }
     return lo;
+  }
+
+  // ---------- playback: the tool moves along the path at the predicted speed, times the speed slider ----------
+  const play = { active: false, on: false, clock: 0, seg: 0, last: 0, req: 0, revealLine: -1, revealAt: 0 };
+  const hms = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+  const dur = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : Math.floor(s / 3600) + " h " + String(Math.floor(s / 60) % 60).padStart(2, "0") + " m"; };
+  const SPEEDS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]; // 1x: real time, as the model predicts it
+  const speedOf = (v) => SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, v | 0))];
+  function playStart() {
+    if (!prog || !prog.n || !prog.t0) return;
+    if (!play.active || play.seg >= prog.n) {
+      // from the line typed in, else the editor's line, else the top
+      const typed = parseInt($("from").value, 10);
+      const line = typed > 0 ? typed - 1 : Math.max(0, cur.line);
+      const s = Math.min(prog.n - 1, firstSegAfter(line - 1));
+      play.seg = s; play.clock = prog.t0[s];
+    }
+    play.active = true; play.on = true; play.last = performance.now();
+    if (!play.req) play.req = requestAnimationFrame(tick);
+    syncPlay(); changed();
+  }
+  function playPause() { play.on = false; syncPlay(); }
+  function playStop() { play.on = false; play.active = false; syncPlay(); buildOverlay(); setCursor(cur.line); }
+  function tick(now) {
+    play.req = 0;
+    if (!play.on || !prog) return;
+    const dt = Math.min(0.25, (now - play.last) / 1000);
+    play.last = now;
+    advance(dt * speedOf(ui.speed));
+    if (play.on) play.req = requestAnimationFrame(tick);
+  }
+  function advance(seconds) {
+    play.clock += seconds;
+    const n = prog.n;
+    while (play.seg < n && prog.t0[play.seg] + prog.dt[play.seg] <= play.clock) play.seg++;
+    if (play.seg >= n) { play.seg = n; play.clock = prog.total; play.on = false; }
+    const line = prog.line[Math.min(play.seg, n - 1)];
+    if (ui.follow && line !== play.revealLine && performance.now() - play.revealAt > 150) {
+      play.revealLine = line; play.revealAt = performance.now();
+      vscode.postMessage({ type: "reveal", line });
+    }
+    syncPlay(); changed();
+  }
+  // where the tool is: part way along the current move
+  function playTip() {
+    const n = prog.n, s = Math.min(play.seg, n - 1);
+    const f = play.seg >= n ? 1 : Math.max(0, Math.min(1, (play.clock - prog.t0[s]) / Math.max(prog.dt[s], 1e-9)));
+    const P = prog.pos, i = 6 * s;
+    return { s, f, p: [P[i] + (P[i + 3] - P[i]) * f, P[i + 1] + (P[i + 4] - P[i + 1]) * f, P[i + 2] + (P[i + 5] - P[i + 2]) * f] };
+  }
+  function buildPlayOverlay() {
+    const { s, f, p } = playTip(), P = prog.pos;
+    const a = [P[6 * s], P[6 * s + 1], P[6 * s + 2]];
+    const fr = prog.frames[prog.frame[s]], ax = fr ? [fr.R[2], fr.R[5], fr.R[8]] : [0, 0, 1], L = cam.scale * 0.18;
+    const hi = dark() ? [255, 230, 90, 255] : [200, 120, 0, 255];
+    // the part of the current move already done, then the tool's axis; the tip is drawn as a dot
+    const pos = new Float32Array([...a, ...p, ...p, p[0] + ax[0] * L, p[1] + ax[1] * L, p[2] + ax[2] * L]);
+    const col = new Uint8Array([...hi, ...hi, 255, 255, 255, 230, 255, 255, 255, 230]);
+    fill(overlay, pos, col, new Uint8Array(4).fill(2));
+    void f;
+  }
+  function syncPlay() {
+    const pb = $("play");
+    pb.textContent = play.on ? "❚❚ Pause" : play.active && play.seg < (prog ? prog.n : 0) ? "▶ Resume" : "▶ Play";
+    $("stop").disabled = !play.active;
+    $("speedLbl").textContent = speedOf(ui.speed) + "×";
+    if (play.active && prog) {
+      const s = Math.min(play.seg, prog.n - 1), o = prog.opOf[s];
+      const gap = play.seg < prog.n && play.clock < prog.t0[play.seg] - 1e-6;
+      $("here").textContent = (play.on ? "▶ " : "❚❚ ") + hms(play.clock) + " / " + hms(prog.total) + " · line " + (prog.line[s] + 1) +
+        (o >= 0 ? " · " + prog.ops[o].name : "") + (gap ? " · tool change / Z home" : "") + (play.seg >= prog.n ? " · end" : "");
+      legendCurrent(o);
+    }
+  }
+
+  // ---------- the legend: what each color means ----------
+  let legendOp = -2;
+  function buildLegend() {
+    const el = $("legend");
+    el.style.display = ui.legend && prog ? "block" : "none";
+    if (!ui.legend || !prog) return;
+    const sw = (rgb, extra) => `<i class="sw${extra || ""}" style="background:rgb(${rgb.join(",")})"></i>`;
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const rows = [];
+    if (ui.color === "op") {
+      prog.ops.forEach((o, i) => rows.push(`<div class="row op" data-line="${o.line}" data-op="${i}" title="Go to ${esc(o.name)}">${sw(hex(PALETTE[i % PALETTE.length]))}<span class="nm">${esc(o.name)}</span><span class="t">${o.seconds !== undefined ? dur(o.seconds) : ""}</span></div>`));
+    } else if (ui.color === "tool") {
+      const seen = new Map();
+      prog.ops.forEach((o, i) => { const k = prog.toolIndex[i]; if (!seen.has(k)) seen.set(k, o); });
+      for (const [k, o] of seen) rows.push(`<div class="row op" data-line="${o.line}">${sw(hex(PALETTE[k % PALETTE.length]))}<span class="nm">${esc(o.tool || "no tool")}${o.toolDesc ? " " + esc(o.toolDesc) : ""}</span></div>`);
+    } else rows.push(`<div class="row">${sw(FEED)}<span class="nm">Cutting (G1 G2 G3)</span></div>`);
+    rows.push(`<div class="row">${sw(RAPID)}<span class="nm">Rapid (G0)</span></div>`);
+    rows.push(`<div class="row">${sw(dark() ? [255, 230, 90] : [200, 120, 0])}<span class="nm">Your line, or the move playing</span></div>`);
+    rows.push(`<div class="row">${sw([255, 255, 255], " dot")}<span class="nm">The tool, with its axis</span></div>`);
+    if (ui.points) rows.push(`<div class="row">${sw(dark() ? [235, 235, 235] : [40, 40, 40], " dot small")}<span class="nm">Programmed points</span></div>`);
+    rows.push(`<div class="row axes"><b style="color:#e6484d">X</b> <b style="color:#3fb66b">Y</b> <b style="color:#4c8cf0">Z</b> <span class="nm">at the work zero</span></div>`);
+    el.innerHTML = `<div class="lh">${ui.color === "op" ? "Operations" : ui.color === "tool" ? "Tools" : "Moves"}</div>` + rows.join("");
+    el.querySelectorAll(".row[data-line]").forEach((r) => r.addEventListener("click", () => vscode.postMessage({ type: "goto", line: +r.dataset.line })));
+    legendOp = -2;
+    legendCurrent(play.active ? prog.opOf[Math.min(play.seg, prog.n - 1)] : cur.op);
+  }
+  function legendCurrent(o) {
+    if (o === legendOp || !ui.legend) return;
+    legendOp = o;
+    $("legend").querySelectorAll(".row[data-op]").forEach((r) => {
+      const on = +r.dataset.op === o;
+      r.classList.toggle("cur", on);
+      if (on) r.scrollIntoView({ block: "nearest" });
+    });
   }
 
   // ---------- picking: the move nearest the mouse, on screen ----------
@@ -363,22 +478,30 @@
   function syncBar() {
     $("feed").checked = ui.feed; $("rapid").checked = ui.rapid; $("points").checked = ui.points;
     $("upto").checked = ui.upTo; $("others").value = ui.others; $("color").value = ui.color;
+    $("legendOn").checked = ui.legend; $("follow").checked = ui.follow; $("speed").value = ui.speed;
   }
   for (const id of ["feed", "rapid", "points", "upto"]) $(id).addEventListener("change", (e) => {
-    ui[id === "upto" ? "upTo" : id] = e.target.checked; changed();
+    ui[id === "upto" ? "upTo" : id] = e.target.checked; if (id === "points") buildLegend(); changed();
   });
+  $("legendOn").addEventListener("change", (e) => { ui.legend = e.target.checked; buildLegend(); save(); });
+  $("follow").addEventListener("change", (e) => { ui.follow = e.target.checked; save(); });
+  $("speed").addEventListener("input", (e) => { ui.speed = +e.target.value; syncPlay(); save(); });
+  $("play").addEventListener("click", () => (play.on ? playPause() : playStart()));
+  $("stop").addEventListener("click", playStop);
+  $("from").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); play.active = false; playStart(); } });
   $("others").addEventListener("change", (e) => { ui.others = e.target.value; changed(); });
-  $("color").addEventListener("change", (e) => { ui.color = e.target.value; if (prog) buildColors(); changed(); });
+  $("color").addEventListener("change", (e) => { ui.color = e.target.value; if (prog) buildColors(); buildLegend(); changed(); });
   for (const v of Object.keys(VIEWS)) $("v-" + v).addEventListener("click", () => view(v));
   $("fit").addEventListener("click", () => fit());
   $("big").addEventListener("click", () => vscode.postMessage({ type: PANEL ? "maximize" : "openLarge" }));
   window.addEventListener("keydown", (e) => {
-    if (e.target && e.target.tagName === "SELECT") return;
+    if (e.target && (e.target.tagName === "SELECT" || e.target.tagName === "INPUT")) return;
     const k = e.key.toLowerCase();
-    if (k === "f") fit(); else if (k === "i") view("iso"); else if (k === "t") view("top");
+    if (k === " ") { e.preventDefault(); if (play.on) playPause(); else playStart(); }
+    else if (k === "f") fit(); else if (k === "i") view("iso"); else if (k === "t") view("top");
   });
   new ResizeObserver(() => { if (needFit) fit(); changed(); }).observe(canvas);
-  new MutationObserver(() => { if (prog) buildColors(); changed(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new MutationObserver(() => { if (prog) buildColors(); buildLegend(); changed(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
   // ---------- messages from the extension ----------
   // typed arrays arrive as typed arrays (VS Code 1.57+); an older host sends them as {0: .., 1: ..}
@@ -408,7 +531,11 @@
     for (let i = 0; i < n; i++) ptBefore[i + 1] = ptBefore[i] + (end[i] ? 1 : 0);
     const toolNames = [], toolIndex = ops.map((o) => { const t = o.tool || ""; let j = toolNames.indexOf(t); if (j < 0) { toolNames.push(t); j = toolNames.length - 1; } return j; });
     const sameFile = prog && prog.file === m.file;
-    prog = { key: m.key, file: m.file, n, pos, line, rapid, end, frame, frames: m.frames, ops, opSeg, opOf, ptBefore, toolIndex,
+    const t0 = m.t0 ? arr(Float32Array, m.t0) : null, dt = m.dt ? arr(Float32Array, m.dt) : null;
+    // a new version of the program (an edit, new machine numbers) while playing: carry on from the same runtime
+    const wasPlaying = play.active && sameFile && t0 ? { on: play.on, clock: play.clock } : null;
+    play.active = false; play.on = false;
+    prog = { key: m.key, file: m.file, n, pos, line, rapid, end, frame, frames: m.frames, ops, opSeg, opOf, ptBefore, toolIndex, t0, dt, total: m.total || 0,
       center, size: Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2], 0.1) };
     for (const f of prog.frames) f.O = f.O.map((v, a) => v - center[a]);
     peekText = {};
@@ -420,6 +547,13 @@
     proj = null; projDirty = true;
     if (saved.cam && saved.cam.file === m.file && !sameFile) { Object.assign(cam, saved.cam.cam); saved.cam = null; changed(); }
     else if (!sameFile) requestAnimationFrame(() => { resize(); view("iso"); });
+    if (wasPlaying && n) {
+      let s = 0; while (s < n - 1 && t0[s] + dt[s] <= wasPlaying.clock) s++;
+      Object.assign(play, { active: true, seg: s, clock: wasPlaying.clock });
+      if (wasPlaying.on) playStart();
+    }
+    $("play").disabled = !t0 || !n;
+    buildLegend(); syncPlay();
     setCursor(cur.line);
     changed();
   }
@@ -436,7 +570,11 @@
     if (b === a && a > 0 && prog.line[a - 1] < line) { cur.seg0 = a - 1; cur.seg1 = a; } // a line with no move: the tool sits where the last move ended
     buildOverlay();
     const op = o >= 0 ? prog.ops[o] : null;
-    $("here").textContent = line >= 0 ? `line ${line + 1}` + (op ? ` · ${op.name}` : "") : "";
+    if (!play.active) {
+      $("here").textContent = line >= 0 ? `line ${line + 1}` + (op ? ` · ${op.name}` : "") : "";
+      legendCurrent(o);
+      if ($("from") !== document.activeElement && line >= 0) $("from").placeholder = "from line " + (line + 1);
+    }
     changed();
   }
 
@@ -445,11 +583,12 @@
     if (m.type === "program") load(m);
     else if (m.type === "cursor") setCursor(m.line);
     else if (m.type === "peek") { peekText[m.line] = m.text; if (hoverSeg >= 0 && prog.line[hoverSeg] === m.line) showTip(hoverSeg, m.text); }
-    else if (m.type === "empty") { prog = null; empty.style.display = "block"; empty.textContent = m.text || "Open a posted NC program to see its toolpath."; info.textContent = ""; $("here").textContent = ""; changed(); }
+    else if (m.type === "empty") { playStop(); prog = null; buildLegend(); empty.style.display = "block"; empty.textContent = m.text || "Open a posted NC program to see its toolpath."; info.textContent = ""; $("here").textContent = ""; changed(); }
   });
   syncBar();
   resize();
   changed();
   vscode.postMessage({ type: "ready" });
-  window.__ncOps = { get prog() { return prog; }, cam, ui, pick, fit, view, setCursor, buildColors: () => prog && buildColors(), draw: () => { resize(); draw(); } }; // for tests and the README clips
+  window.__ncOps = { get prog() { return prog; }, cam, ui, pick, fit, view, setCursor, buildColors: () => prog && buildColors(), draw: () => { resize(); draw(); },
+    play, playStart, playPause, playStop, advance, buildLegend }; // for tests and the README clips
 })();

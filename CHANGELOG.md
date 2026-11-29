@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (2026-11-29)
+
+- **Play the program** in the toolpath view. Type a line (or leave it empty to start at the editor's line) and press
+  **▶ Play**, or press space. The tool moves along the path at the speed the time model predicts, so a finishing
+  pass crawls and a rapid flies. The speed slider runs from 1× (real time) to 1000×, and the clock shows the predicted
+  runtime. Tool changes and Z homes take their time too. **Editor follows** moves the editor along with it, and **■**
+  stops playback and goes back to following the editor.
+- **Legend:** what each color means, for the color you picked. Coloring by op lists the operations with their
+  times, and the one playing or under the cursor is highlighted (click one to go to it). Coloring by tool lists
+  the tools with their descriptions.
+
 ## 0.4.0 (2026-11-29)
 
 - **Color-coded G-code.** Rapids are red and cutting moves blue, the same colors as the toolpath view. That includes

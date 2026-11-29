@@ -27,11 +27,11 @@ const treeView = { visible: true, message: "", reveal: (el) => { revealed.push(e
 const commands = {};
 const vscode = {
   EventEmitter: Emitter, Range, Position: class { constructor(l, c) { this.line = l; this.character = c; } },
-  Selection: class {}, ThemeIcon: class { constructor(id) { this.id = id; } }, ThemeColor: class { constructor(id) { this.id = id; } },
+  Selection: class { constructor(a) { this.active = a; } }, ThemeIcon: class { constructor(id) { this.id = id; } }, ThemeColor: class { constructor(id) { this.id = id; } },
   MarkdownString: class { constructor(v) { this.value = v || ""; } appendMarkdown(s) { this.value += s; } },
   TreeItem: class { constructor(label) { this.label = label; } }, TreeItemCollapsibleState: { None: 0 },
   OverviewRulerLane: { Left: 1 }, StatusBarAlignment: { Right: 2 }, ConfigurationTarget: { Global: 1 },
-  TextEditorRevealType: { AtTop: 3 }, ViewColumn: { Beside: -2 }, RelativePattern: class {}, Uri: { file: (p) => ({ fsPath: p }) },
+  TextEditorRevealType: { AtTop: 3, InCenterIfOutsideViewport: 2 }, ViewColumn: { Beside: -2 }, RelativePattern: class {}, Uri: { file: (p) => ({ fsPath: p }) },
   Hover: class { constructor(md) { this.md = md; } },
   languages: { registerHoverProvider: (sel, p) => { hover = p; return { dispose() {} }; } },
   workspace: {
@@ -94,6 +94,11 @@ async function scrollTo(line) {
   tv.send({ type: "ready" });
   const prog = tv.got.find((m) => m.type === "program");
   if (!prog || prog.n < 100 || prog.pos.length !== 6 * prog.n || prog.ops.length !== 5) throw new Error("no program sent: " + JSON.stringify(prog && prog.n));
+  if (!prog.t0 || prog.t0.length !== prog.n || Math.abs(prog.total - 472.65) > 0.5 || !(prog.ops[1].seconds > 100)) throw new Error("playback times: " + prog.total);
+  // playback: "reveal" moves the editor's cursor to the line, without the goto's focus change
+  let revealed2 = null; editor.revealRange = (r) => { revealed2 = typeof r.start.line === "object" ? r.start.line.line : r.start.line; };
+  tv.send({ type: "reveal", line: 300 });
+  if (revealed2 !== 300 || editor.selection.active.line !== 300) throw new Error("reveal");
   editor.selection = { active: { line: 200 } }; editor.visibleRanges = [new Range(180, 0, 220, 0)];
   handlers.sel.forEach((f) => f({ textEditor: editor }));
   await new Promise((r) => setTimeout(r, 60));

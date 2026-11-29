@@ -2,7 +2,7 @@
   "name": "nc-ops",
   "displayName": "NC Ops — CNC operations & cycle time",
   "description": "Bookmarks for every operation in a posted CNC / G-code program with a predicted run time from a look-ahead acceleration model, color-coded G-code (rapids red, cuts blue), and a 3D toolpath view: spin it, hide rapids, click a move to go to its line.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "softjaw",
   "author": {
     "name": "Chris Rouxel",

@@ -419,6 +419,14 @@ function activate(ctx) {
     doc: () => { const ed = ncEditor(); if (ed) return ed.document; return tree.doc && !tree.doc.isClosed ? tree.doc : null; },
     line: () => { const ed = ncEditor(); return ed ? viewLine(ed, result(ed.document)) : -1; },
     goto: (line) => vscode.commands.executeCommand("ncOps.goto", line),
+    reveal: (line) => {
+      const ed = ncEditor();
+      if (!ed || line < 0 || line >= ed.document.lineCount) return;
+      const pos = new vscode.Position(line, 0);
+      ed.selection = new vscode.Selection(pos, pos);
+      ed.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    },
+    params: () => Object.assign({}, model.DEFAULTS, machine.params),
     opHeader: opHeaderRegex,
   });
   ctx.subscriptions.push(vscode.window.registerWebviewViewProvider("ncOps.toolpath", viewer, { webviewOptions: { retainContextWhenHidden: true } }));

@@ -225,13 +225,18 @@ function frameFrom(code, w, u, line) {
 function toolpath(text, opts) {
   const P = parse(text, opts);
   const s = P.seg;
+  // predicted runtime at the start of each move and its duration, for playback (with opts.params: the machine numbers)
+  const p = Object.assign({}, DEFAULTS, (opts && opts.params) || {});
+  const tt = plan(s, p), lineStart = lineStarts(P, tt, p);
   let n = 0;
   for (let i = 0; i < s.n; i++) if (!(s.GEO[i] & 1)) n++;
   const pos = new Float32Array(6 * n), rapid = new Uint8Array(n), end = new Uint8Array(n);
-  const line = new Int32Array(n), frame = new Uint16Array(n);
-  let k = 0;
+  const line = new Int32Array(n), frame = new Uint16Array(n), t0 = new Float32Array(n), dt = new Float32Array(n);
+  let k = 0, inLine = 0;
   for (let i = 0; i < s.n; i++) {
+    inLine = i > 0 && s.LN[i] === s.LN[i - 1] ? inLine + tt[i - 1] : 0;
     if (s.GEO[i] & 1) continue;
+    t0[k] = lineStart[s.LN[i]] + inLine; dt[k] = tt[i];
     const f = P.frames[s.FR[i]], R = f.R, O = f.O;
     const a = [s.PX[i], s.PY[i], s.PZ[i]];
     const b = [a[0] + s.DX[i] * s.L[i], a[1] + s.DY[i] * s.L[i], a[2] + s.DZ[i] * s.L[i]];
@@ -244,7 +249,20 @@ function toolpath(text, opts) {
     rapid[k] = s.RAP[i]; end[k] = s.GEO[i] & 2 ? 1 : 0; line[k] = s.LN[i]; frame[k] = s.FR[i];
     k++;
   }
-  return { n, pos, rapid, end, line, frame, frames: P.frames, ops: P.ops, tools: P.tools, nLines: P.nLines };
+  const ops = P.ops.map((o, j) => Object.assign({}, o, { start: lineStart[o.line], seconds: lineStart[j + 1 < P.ops.length ? P.ops[j + 1].line : P.nLines] - lineStart[o.line] }));
+  return { n, pos, rapid, end, line, frame, t0, dt, total: lineStart[P.nLines], frames: P.frames, ops, tools: P.tools, nLines: P.nLines };
+}
+
+/** Predicted runtime [s] when each line starts: segment times plus the fixed costs, from the program start. */
+function lineStarts(P, t, p) {
+  const { seg, nLines, events } = P;
+  const cost = new Float64Array(nLines);
+  for (let i = 0; i < seg.n; i++) cost[seg.LN[i]] += t[i];
+  for (const e of events) cost[e.line] += e.kind === "M6" ? p.toolChangeS : p.zHomeS;
+  const ls = new Float64Array(nLines + 1);
+  ls[0] = p.programStartS || 0;
+  for (let i = 0; i < nLines; i++) ls[i + 1] = ls[i] + cost[i];
+  return ls;
 }
 
 /** Time of each segment [s]: look-ahead trapezoid planner (forward / backward pass). */

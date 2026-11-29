@@ -7,7 +7,8 @@ const path = require("path");
 const model = require("./model.js");
 
 class Viewer {
-  /** hooks: {doc(): the NC document shown, line(): the editor's line, goto(line), opHeader(): RegExp|null} */
+  /** hooks: {doc(): the NC document shown, line(): the editor's line, goto(line), reveal(line): show a line without
+   *  taking focus (playback), opHeader(): RegExp|null, params(): the machine numbers} */
   constructor(ctx, hooks) {
     this.ctx = ctx; this.hooks = hooks;
     this.views = new Map();   // live webviews (the sidebar view and the editor tab) -> is it visible
@@ -43,6 +44,7 @@ class Viewer {
     webview.onDidReceiveMessage((m) => {
       if (m.type === "ready") { this.sent.delete(webview); this.push(true); }
       else if (m.type === "goto") this.hooks.goto(m.line);
+      else if (m.type === "reveal") this.hooks.reveal(m.line);
       else if (m.type === "openLarge") this.open();
       else if (m.type === "maximize") maximize();
       else if (m.type === "peek") {
@@ -75,15 +77,16 @@ class Viewer {
   }
 
   geometry(doc) {
-    const key = doc.uri.toString() + "@" + doc.version;
+    const params = this.hooks.params ? this.hooks.params() : {};
+    const key = doc.uri.toString() + "@" + doc.version + "@" + JSON.stringify(params);
     if (this.geo && this.geo.key === key) return this.geo;
-    const t = model.toolpath(doc.getText(), { opHeader: this.hooks.opHeader() });
+    const t = model.toolpath(doc.getText(), { opHeader: this.hooks.opHeader(), params });
     const msg = {
       type: "program", key, file: doc.uri.toString(), n: t.n,
       // typed arrays go to the webview as binary
-      pos: t.pos, rapid: t.rapid, end: t.end, line: t.line, frame: t.frame,
+      pos: t.pos, rapid: t.rapid, end: t.end, line: t.line, frame: t.frame, t0: t.t0, dt: t.dt, total: t.total,
       frames: t.frames.map((f) => ({ O: f.O, R: f.R, line: f.line })),
-      ops: t.ops.map((o) => ({ name: o.name, line: o.line, tool: o.tool ? "T" + o.tool : "" })),
+      ops: t.ops.map((o) => ({ name: o.name, line: o.line, tool: o.tool ? "T" + o.tool : "", toolDesc: o.tool && t.tools[o.tool] ? t.tools[o.tool] : "", start: o.start, seconds: o.seconds })),
     };
     this.geo = { key, msg };
     return this.geo;
@@ -117,6 +120,13 @@ function html(webview, ctx, isPanel) {
     </select>
     <label title="Leave out what comes after the editor's line"><input type="checkbox" id="upto">Up to here</label>
     <select id="color" title="Color the moves by"><option value="op">Color: op</option><option value="tool">Color: tool</option><option value="move">Color: move</option></select>
+    <label title="What each color means"><input type="checkbox" id="legendOn">Legend</label>
+  </span>
+  <span class="grp play">
+    <button id="play" class="primary" title="Play the program from the line (space)">▶ Play</button><button id="stop" title="Stop: back to following the editor">■</button>
+    <input id="from" type="number" min="1" placeholder="from line" title="The line to play from (Enter plays). Empty: the editor's line">
+    <input id="speed" type="range" min="0" max="9" step="1" title="Speed: 1× is real time, as the model predicts it"><span id="speedLbl" class="muted">20×</span>
+    <label title="Move the editor along with the playback"><input type="checkbox" id="follow">Editor follows</label>
   </span>
   <button id="big" class="big" title="${isPanel ? "Maximize this tab" : "Open large, in an editor tab"}">${isPanel ? "⛶ Maximize" : "⛶ Open large"}</button>
 </div>
@@ -124,6 +134,7 @@ function html(webview, ctx, isPanel) {
   <canvas id="gl"></canvas>
   <div id="empty" class="empty">Open a posted NC program to see its toolpath.</div>
   <div id="tip" class="tip"></div>
+  <div id="legend" class="legend"></div>
   <div class="foot"><span id="here"></span><span id="info"></span></div>
   <div class="help">drag: spin · right-drag or shift-drag: pan · scroll: zoom · click a move: go to its line</div>
 </div>
@@ -142,6 +153,28 @@ const CSS = `
            border: none; border-radius: 2px; padding: 2px 7px; cursor: pointer; font: inherit; }
   button:hover { background: var(--vscode-button-secondaryHoverBackground); }
   .big { margin-left: auto; }
+  button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); min-width: 76px; }
+  button.primary:hover { background: var(--vscode-button-hoverBackground); }
+  button:disabled { opacity: .45; cursor: default; }
+  #from { width: 92px; background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+          border: 1px solid var(--vscode-input-border, transparent); font: inherit; padding: 1px 4px; }
+  #speed { width: 90px; accent-color: var(--vscode-focusBorder); }
+  #speedLbl { min-width: 38px; font-variant-numeric: tabular-nums; }
+  .legend { position: absolute; left: 6px; bottom: 22px; max-width: min(300px, 70%); max-height: 45%; overflow: auto; z-index: 2;
+            padding: 5px 7px; border-radius: 3px; font-size: .88em; display: none;
+            background: color-mix(in srgb, var(--vscode-editor-background) 82%, transparent);
+            border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+  .legend .lh { font-weight: 600; margin-bottom: 3px; color: var(--vscode-descriptionForeground); }
+  .legend .row { display: flex; align-items: center; gap: 6px; padding: 1px 3px; border-radius: 2px; white-space: nowrap; }
+  .legend .row[data-line] { cursor: pointer; }
+  .legend .row[data-line]:hover { background: var(--vscode-list-hoverBackground); }
+  .legend .row.cur { background: var(--vscode-list-inactiveSelectionBackground); font-weight: 600; }
+  .legend .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .legend .t { font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
+  .legend .sw { display: inline-block; width: 12px; height: 3px; border-radius: 1px; flex: none; }
+  .legend .sw.dot { width: 8px; height: 8px; border-radius: 50%; margin: 0 2px; }
+  .legend .sw.dot.small { width: 5px; height: 5px; margin: 0 3.5px; }
+  .legend .axes b { font-weight: 700; }
   label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
   input[type=checkbox] { margin: 0; accent-color: var(--vscode-focusBorder); }
   select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground);
