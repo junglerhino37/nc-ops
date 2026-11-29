@@ -1,8 +1,8 @@
 {
   "name": "nc-ops",
   "displayName": "NC Ops — CNC operations & cycle time",
-  "description": "Bookmarks for every operation in a posted CNC / G-code program, with a predicted run time per operation from a look-ahead acceleration model, shown in the editor and in a panel that follows your scroll.",
-  "version": "0.2.0",
+  "description": "Bookmarks for every operation in a posted CNC / G-code program, with a predicted run time per operation from a look-ahead acceleration model, and a 3D toolpath view: spin it, hide rapids, click a move to go to its line.",
+  "version": "0.3.0",
   "publisher": "softjaw",
   "author": {
     "name": "Chris Rouxel",
@@ -32,7 +32,10 @@
     "hurco",
     "machining",
     "cycle time",
-    "bookmarks"
+    "bookmarks",
+    "toolpath",
+    "backplot",
+    "viewer"
   ],
   "engines": {
     "vscode": "^1.80.0"
@@ -56,7 +59,7 @@
     "onStartupFinished"
   ],
   "scripts": {
-    "test": "node test/model.test.js && node test/fit.test.js && node test/smoke.js && node test/calibrate.smoke.js",
+    "test": "node test/model.test.js && node test/fit.test.js && node test/toolpath.test.js && node test/smoke.js && node test/calibrate.smoke.js",
     "demo": "node scripts/make-demo.js",
     "package": "npx --yes @vscode/vsce@3.2.1 package -o nc-ops.vsix"
   },
@@ -80,6 +83,12 @@
         {
           "id": "ncOps.timeline",
           "name": "Runtime here",
+          "type": "webview",
+          "icon": "media/ops.svg"
+        },
+        {
+          "id": "ncOps.toolpath",
+          "name": "Toolpath",
           "type": "webview",
           "icon": "media/ops.svg"
         }
@@ -132,6 +141,17 @@
         "title": "Fit times to my machine…",
         "category": "NC Ops",
         "icon": "$(beaker)"
+      },
+      {
+        "command": "ncOps.openToolpath",
+        "title": "Open the toolpath in an editor tab",
+        "category": "NC Ops",
+        "icon": "$(screen-full)"
+      },
+      {
+        "command": "ncOps.showToolpath",
+        "title": "Show toolpath",
+        "category": "NC Ops"
       }
     ],
     "menus": {
@@ -170,6 +190,11 @@
           "command": "ncOps.calibrate",
           "when": "view == ncOps.ops",
           "group": "navigation@5"
+        },
+        {
+          "command": "ncOps.openToolpath",
+          "when": "view == ncOps.toolpath",
+          "group": "navigation@1"
         }
       ],
       "commandPalette": [

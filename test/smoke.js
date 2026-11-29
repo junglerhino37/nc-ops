@@ -15,6 +15,9 @@ const posted = [], decos = [], revealed = [];
 class Emitter { constructor() { this.l = []; this.event = (f) => this.l.push(f); } fire(x) { this.l.forEach((f) => f(x)); } }
 class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
 let webviewProvider, treeProvider;
+const providers = {}, panels = [];
+const mkWebview = () => { const w = { got: [], options: {}, cspSource: "vscode-resource:", asWebviewUri: (u) => "vscode-resource:" + u.fsPath,
+  set html(h) { this.h = h; }, get html() { return this.h; }, postMessage: (m) => { w.got.push(m); return Promise.resolve(true); }, onDidReceiveMessage: (f) => { w.send = f; } }; return w; };
 const doc = { uri: { toString: () => "file:///" + file, fsPath: file, scheme: "file" }, fileName: file, languageId: "gcode", version: 1,
   getText: () => text, lineCount: lines.length, lineAt: (i) => ({ text: lines[i] }) };
 const editor = { document: doc, visibleRanges: [new Range(0, 0, 40, 0)], selection: { active: { line: 0 } },
@@ -27,7 +30,7 @@ const vscode = {
   MarkdownString: class { constructor() { this.value = ""; } appendMarkdown(s) { this.value += s; } },
   TreeItem: class { constructor(label) { this.label = label; } }, TreeItemCollapsibleState: { None: 0 },
   OverviewRulerLane: { Left: 1 }, StatusBarAlignment: { Right: 2 }, ConfigurationTarget: { Global: 1 },
-  TextEditorRevealType: { AtTop: 3 }, RelativePattern: class {}, Uri: { file: (p) => ({ fsPath: p }) },
+  TextEditorRevealType: { AtTop: 3 }, ViewColumn: { Beside: -2 }, RelativePattern: class {}, Uri: { file: (p) => ({ fsPath: p }) },
   workspace: {
     getConfiguration: () => ({ get: (k) => settings[k] ?? null, update: (k, v) => { settings[k] = v; handlers.cfg.forEach((f) => f({ affectsConfiguration: (s) => s === "ncOps" || ("ncOps." + k).startsWith(s) })); return Promise.resolve(); } }),
     workspaceFolders: [], createFileSystemWatcher: () => ({ onDidChange() {}, onDidCreate() {}, dispose() {} }),
@@ -38,7 +41,8 @@ const vscode = {
     createTextEditorDecorationType: () => ({ dispose() {} }),
     createTreeView: (id, o) => { treeProvider = o.treeDataProvider; return treeView; },
     createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
-    registerWebviewViewProvider: (id, p) => { webviewProvider = p; return { dispose() {} }; },
+    registerWebviewViewProvider: (id, p) => { providers[id] = p; if (id === "ncOps.timeline") webviewProvider = p; return { dispose() {} }; },
+    createWebviewPanel: (id, title) => { const w = mkWebview(); panels.push({ id, title, w }); return { webview: w, visible: true, reveal() {}, onDidChangeViewState() {}, onDidDispose() {}, set iconPath(v) {} }; },
     onDidChangeActiveTextEditor: on("active"), onDidChangeVisibleTextEditors: on("visible"),
     onDidChangeTextEditorVisibleRanges: on("scroll"), onDidChangeTextEditorSelection: on("sel"),
     showTextDocument: () => Promise.resolve(editor),
@@ -80,5 +84,34 @@ async function scrollTo(line) {
   await commands["ncOps.toggleListTimes"]();
   { const it = treeProvider.getTreeItem(treeProvider.getChildren()[0]); console.log("list after toggle:", it.label.label || it.label, "|", it.description); }
   console.log("model:", posted[posted.length - 1].model);
+  // the toolpath view: geometry on ready, the editor line follows, a clicked move goes to its line, open large
+  const tv = mkWebview();
+  providers["ncOps.toolpath"].resolveWebviewView({ visible: true, webview: tv, onDidChangeVisibility() {}, onDidDispose() {} });
+  if (!/toolpath.js/.test(tv.h) || !/Content-Security-Policy/.test(tv.h)) throw new Error("toolpath html");
+  tv.send({ type: "ready" });
+  const prog = tv.got.find((m) => m.type === "program");
+  if (!prog || prog.n < 100 || prog.pos.length !== 6 * prog.n || prog.ops.length !== 5) throw new Error("no program sent: " + JSON.stringify(prog && prog.n));
+  editor.selection = { active: { line: 200 } }; editor.visibleRanges = [new Range(180, 0, 220, 0)];
+  handlers.sel.forEach((f) => f({ textEditor: editor }));
+  await new Promise((r) => setTimeout(r, 60));
+  const curMsg = tv.got.filter((m) => m.type === "cursor").pop();
+  if (!curMsg || curMsg.line !== 200) throw new Error("cursor not followed: " + JSON.stringify(curMsg));
+  tv.send({ type: "peek", line: 200 });
+  const pk = tv.got.filter((m) => m.type === "peek").pop();
+  if (pk.text !== lines[200].trim()) throw new Error("peek");
+  let went = null; const sd = vscode.window.showTextDocument;
+  vscode.window.showTextDocument = () => Promise.resolve({ set selection(x) { went = x; }, revealRange() {} });
+  tv.send({ type: "goto", line: prog.line[Math.floor(prog.n / 2)] });
+  await new Promise((r) => setTimeout(r, 10));
+  vscode.window.showTextDocument = sd;
+  if (!went) throw new Error("goto from the toolpath did nothing");
+  const n0 = tv.got.filter((m) => m.type === "program").length;
+  tv.send({ type: "ready" });
+  if (tv.got.filter((m) => m.type === "program").length !== n0 + 1) throw new Error("a reloaded view gets the program again");
+  tv.send({ type: "openLarge" });
+  if (panels.length !== 1 || panels[0].title !== "Toolpath" || !/data-panel="1"/.test(panels[0].w.h)) throw new Error("open large");
+  panels[0].w.send({ type: "ready" });
+  if (!panels[0].w.got.some((m) => m.type === "program")) throw new Error("the large view has no program");
+  console.log("toolpath view: " + prog.n + " moves, follows the cursor, click goes to the line, opens large");
   console.log("smoke ok");
 })().catch((e) => { console.error(e); process.exit(1); });

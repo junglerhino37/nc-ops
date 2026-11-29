@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 (2026-11-29)
+
+- **Toolpath view:** the program in 3D, in the NC Ops sidebar or larger in an editor tab (**Open large**, then
+  **Maximize**). Drag to spin, right-drag to pan, scroll to zoom. Show or hide cutting moves, rapids and the
+  programmed points. The other operations go faint or hidden, or show them all. **Up to here** draws only the moves up
+  to the editor's line. Color by operation, tool or move type.
+- **Click a move to go to its line.** Hovering a move shows its block and its operation.
+- The view follows the editor: the line's moves light up, with the tool at the end of them.
+- **3+2 programs:** each tilted plane (`G68.2` with the table angles, the plane's vectors, or Euler angles) is turned
+  back onto the part, so the operations land on the faces they cut. New example: `examples/five-sides.nc`.
+- Times: a `G68.2 X Y Z …` line is no longer read as a rapid to that point (and neither are `G10`, `G52`, `G92`).
+  Programs with tilted planes come out a little shorter.
+
 ## 0.2.0 (2026-11-28)
 
 - **Fit times to my machine:** a wizard (the beaker in the Operations panel). Type the run times your control

@@ -5,6 +5,7 @@ const os = require("os");
 const path = require("path");
 const model = require("./model.js");
 const calibrate = require("./calibrate.js");
+const { Viewer } = require("./viewer.js");
 
 const cache = new Map(); // uri -> {version, result}
 let machine = { params: {}, source: "built-in defaults", file: null };
@@ -263,7 +264,7 @@ function decorate(editor) {
 
 // ---------- wiring ----------
 
-let tree, treeView, timeline, status;
+let tree, treeView, timeline, status, viewer;
 let lastCurrent = -2;
 
 function topLine(editor, r) {
@@ -276,6 +277,14 @@ function topLine(editor, r) {
   return top;
 }
 
+// the toolpath follows the cursor while it is on screen, else the line at the top of the view (like the runtime panel)
+function viewLine(editor, r) {
+  const c = editor.selection.active.line;
+  const vr = editor.visibleRanges || [];
+  if (!vr.length || vr.some((x) => c >= x.start.line && c <= x.end.line)) return c;
+  return topLine(editor, r);
+}
+
 function update(force) {
   const editor = ncEditor();
   // a webview (the calibration wizard) or another file in front: keep showing the last program
@@ -286,6 +295,7 @@ function update(force) {
     treeView.message = "Open a posted NC program to list its operations.";
     timeline.post({});
     status.hide();
+    viewer.push(force);
     return;
   }
   const doc = editor.document;
@@ -320,6 +330,7 @@ function update(force) {
     treeView.reveal(op, { select: true, focus: false }).then(undefined, () => {});
   }
   lastCurrent = cur;
+  viewer.push(force);
 }
 
 function refreshAll() {
@@ -337,6 +348,13 @@ function activate(ctx) {
   status.command = "ncOps.toggleInline";
   ctx.subscriptions.push(treeView, status, { dispose: () => { headerDeco && headerDeco.dispose(); machineWatcher && machineWatcher.dispose(); } });
   ctx.subscriptions.push(vscode.window.registerWebviewViewProvider("ncOps.timeline", timeline, { webviewOptions: { retainContextWhenHidden: true } }));
+  viewer = new Viewer(ctx, {
+    doc: () => { const ed = ncEditor(); if (ed) return ed.document; return tree.doc && !tree.doc.isClosed ? tree.doc : null; },
+    line: () => { const ed = ncEditor(); return ed ? viewLine(ed, result(ed.document)) : -1; },
+    goto: (line) => vscode.commands.executeCommand("ncOps.goto", line),
+    opHeader: opHeaderRegex,
+  });
+  ctx.subscriptions.push(vscode.window.registerWebviewViewProvider("ncOps.toolpath", viewer, { webviewOptions: { retainContextWhenHidden: true } }));
 
   const goto = (line) => {
     const editor = ncEditor();
@@ -367,6 +385,8 @@ function activate(ctx) {
     vscode.commands.registerCommand("ncOps.toggleListTimes", () => flip("showTimesInList")),
     vscode.commands.registerCommand("ncOps.toggleFollow", () => flip("followScroll")),
     vscode.commands.registerCommand("ncOps.refresh", () => { loadMachine(); cache.clear(); refreshAll(); }),
+    vscode.commands.registerCommand("ncOps.openToolpath", () => viewer.open()),
+    vscode.commands.registerCommand("ncOps.showToolpath", () => vscode.commands.executeCommand("ncOps.toolpath.focus")),
     vscode.commands.registerCommand("ncOps.showTimeline", () => vscode.commands.executeCommand("ncOps.timeline.focus")),
     vscode.commands.registerCommand("ncOps.calibrate", () => calibrate.open(ctx, {
       ncDocument: () => { const ed = ncEditor(); if (ed) return ed.document; return vscode.workspace.textDocuments.find(isNc) || null; },
@@ -374,7 +394,7 @@ function activate(ctx) {
     })),
   );
 
-  let scrollTimer = null, editTimer = null;
+  let scrollTimer = null, editTimer = null, selTimer = null;
   ctx.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((e) => { if (e && isNc(e.document)) decorate(e); lastCurrent = -2; update(true); }),
     vscode.window.onDidChangeVisibleTextEditors((eds) => { for (const e of eds) if (isNc(e.document)) decorate(e); update(); }),
@@ -383,7 +403,11 @@ function activate(ctx) {
       if (scrollTimer) return;
       scrollTimer = setTimeout(() => { scrollTimer = null; update(); }, 40);
     }),
-    vscode.window.onDidChangeTextEditorSelection((ev) => { if (isNc(ev.textEditor.document) && !ev.textEditor.visibleRanges.length) update(); }),
+    vscode.window.onDidChangeTextEditorSelection((ev) => {
+      if (!isNc(ev.textEditor.document)) return;
+      if (!ev.textEditor.visibleRanges.length) update();
+      else if (!selTimer) selTimer = setTimeout(() => { selTimer = null; viewer.push(); }, 40);
+    }),
     vscode.workspace.onDidChangeTextDocument((ev) => {
       if (!isNc(ev.document)) return;
       clearTimeout(editTimer);

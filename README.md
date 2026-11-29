@@ -1,6 +1,6 @@
 # NC Ops for VS Code
 
-**Bookmarks for every operation in a posted CNC program, each with a predicted run time.**
+**Bookmarks for every operation in a posted CNC program, each with a predicted run time, and the toolpath in 3D.**
 
 Open a posted G-code file (`.nc`, `.hnc`, `.tap`, `.ngc`, …) and NC Ops lists its operations in a side panel, like
 bookmarks. Next to each one is how long it will take on the machine. The times come from a look-ahead motion model,
@@ -26,6 +26,30 @@ on each operation's line.
 
 ![Turning the inline operation times off and on](images/toggle.gif)
 
+## The toolpath
+
+The **Toolpath** panel draws the program in 3D. Drag to spin it, right-drag (or shift-drag) to pan, and scroll to zoom.
+**Fit**, **Iso**, **Top**, **Front** and **Right** set the view. **Click a move and the editor goes to its line.**
+Hovering a move shows its block and its operation. **⛶ Open large** puts the view in an editor tab next to the
+program, and **⛶ Maximize** fills the window with it.
+
+![The toolpath view: the op you're in, the others faint, and a hovered move](images/toolpath.jpg)
+
+It follows the editor: the line you're on lights up, with the tool at the end of its moves. The operation you're in
+is drawn in full, and the others go faint. You can also hide them or show them all.
+
+![Rapids off, other ops hidden, colored by tool, top view, programmed points](images/toolpath-toggles.gif)
+
+**Up to here** draws only the moves up to the editor's line, so scrolling down the program plays it back.
+
+![Up to here: the toolpath grows as the line moves down the program](images/toolpath-upto.gif)
+
+**3+2 programs** come out right. Each tilted work plane is turned back onto the part, so the operations land on the faces
+they cut. It reads `G68.2` with the rotary angles the table sits at (Hurco; Fusion's default for table-table
+machines), with the plane's X and Y vectors, or with Euler angles.
+
+![A pocket on five faces of a cube, from examples/five-sides.nc](images/toolpath-spin.gif)
+
 ## What you get
 
 - **Operations, as bookmarks.** One entry per operation, with its time and tool. Click one to jump to it. Step
@@ -38,6 +62,8 @@ on each operation's line.
   also shows which operation you're in, how far through it you are, and the time left. The op list scrolls along
   with you.
 - **Bookmark marks** in the gutter and the scrollbar, so op boundaries are easy to see in a 300,000-line file.
+- **The toolpath in 3D**, which spins, hides rapids and points, plays the program back up to your line, and goes to
+  the line of any move you click.
 - **A calibration wizard** that fits the times to your machine from the run times your control shows: no numbers to
   look up.
 
@@ -54,7 +80,8 @@ on each operation's line.
   `code --install-extension nc-ops.vsix` (or *Extensions → … → Install from VSIX*).
 
 Then open a posted program and click the NC Ops icon (a bookmark with a clock) in the activity bar. To try it right
-away, open [`examples/demo.nc`](examples/demo.nc).
+away, open [`examples/demo.nc`](examples/demo.nc), or [`examples/five-sides.nc`](examples/five-sides.nc) for a 3+2
+program.
 
 ## How it finds operations
 
@@ -145,7 +172,12 @@ The `ncOps.motion.*` settings override the file.
 
 ## Limits
 
-- Canned cycles (`G81`–`G89`) aren't timed yet. Posts that write drilling as `G1`/`G0` moves are fine.
+- Canned cycles (`G81`–`G89`) aren't timed or drawn yet. Posts that write drilling as `G1`/`G0` moves are fine.
+- The toolpath view leaves out moves it can't place: the first move, `G53` and `G28` moves, and the moves after a
+  Z home (`M140`) until Z is programmed again.
+- Tilted planes given as table angles use the ISO directions: a positive angle turns the tool right-handed about
+  +X, +Y or +Z relative to the part. If your machine's rotary runs the other way, the side ops are drawn mirrored.
+  5-axis simultaneous moves are drawn from their X, Y and Z (with TCP on, that's the tool tip on the part).
 - Rotary moves (A/B/C) aren't timed on their own. On a Hurco, the `M140` cost covers the reorientation between
   operations.
 - Units: inch (`G20`) and mm (`G21`) both work. The machine numbers are always in inches.

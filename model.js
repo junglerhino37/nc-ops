@@ -37,14 +37,21 @@ function parse(text, opts) {
   let cap = 1 << 16, n = 0;
   let L = new Float64Array(cap), DX = new Float64Array(cap), DY = new Float64Array(cap), DZ = new Float64Array(cap);
   let V = new Float64Array(cap), R = new Float64Array(cap), LN = new Int32Array(cap), RAP = new Uint8Array(cap);
-  function push(len, dx, dy, dz, vmax, r, line, rapid) {
+  // for drawing: start point (program coordinates), frame index, and GEO bits: 1 = don't draw (start not known, or a
+  // G53 / G28 machine move), 2 = last chord of its line (the programmed end point)
+  let PX = new Float64Array(cap), PY = new Float64Array(cap), PZ = new Float64Array(cap);
+  let FR = new Uint16Array(cap), GEO = new Uint8Array(cap);
+  function push(len, dx, dy, dz, vmax, r, line, rapid, p0, geo) {
     if (n === cap) {
       cap *= 2;
       const grow = (a, T) => { const b = new T(cap); b.set(a); return b; };
       L = grow(L, Float64Array); DX = grow(DX, Float64Array); DY = grow(DY, Float64Array); DZ = grow(DZ, Float64Array);
       V = grow(V, Float64Array); R = grow(R, Float64Array); LN = grow(LN, Int32Array); RAP = grow(RAP, Uint8Array);
+      PX = grow(PX, Float64Array); PY = grow(PY, Float64Array); PZ = grow(PZ, Float64Array);
+      FR = grow(FR, Uint16Array); GEO = grow(GEO, Uint8Array);
     }
-    L[n] = len; DX[n] = dx; DY[n] = dy; DZ[n] = dz; V[n] = vmax; R[n] = r; LN[n] = line; RAP[n] = rapid; n++;
+    L[n] = len; DX[n] = dx; DY[n] = dy; DZ[n] = dz; V[n] = vmax; R[n] = r; LN[n] = line; RAP[n] = rapid;
+    PX[n] = p0[0]; PY[n] = p0[1]; PZ[n] = p0[2]; FR[n] = frame; GEO[n] = geo; n++;
   }
 
   const tools = {};               // T number -> description from the header tool list
@@ -53,6 +60,10 @@ function parse(text, opts) {
   let pos = [0, 0, 0];
   let mode = 0, plane = 17, feed = null, inc = false, u = 1; // u: program units -> inches
   let curTool = null, op = null;
+  // tilted work planes (G68.2 / G68): frames[k] maps program coordinates to the part: p = O + R p'
+  const frames = [{ O: [0, 0, 0], R: [1, 0, 0, 0, 1, 0, 0, 0, 1], line: -1 }];
+  let frame = 0;
+  const known = [false, false, false]; // is each axis's position known in work coordinates (for drawing only)
 
   for (let li = 0; li < nLines; li++) {
     const raw = lines[li];
@@ -70,12 +81,21 @@ function parse(text, opts) {
     }
     const code = s.replace(/\(.*?\)/g, "");
     let newPos = pos.slice(), ijk = null, any = false, m6 = false, tWord = null;
+    // G codes that take X/Y/Z as something other than a position, machine moves, the rotary angles of a G68.2
+    let setFrame = null, nonMove = false, machineMove = false, homeMove = false, cancelFrame = false, zHome = false;
+    const w = {};
     WORD.lastIndex = 0;
     let m;
     while ((m = WORD.exec(code))) {
       any = true;
       const k = m[1], x = parseFloat(m[2]);
+      if (k !== "G" && k !== "M" && k !== "N") w[k] = x;
       if (k === "G") {
+        if (x === 68.2 || x === 68.3 || x === 68) { setFrame = x; nonMove = true; }
+        else if (x === 69) cancelFrame = true;
+        else if (x === 10 || x === 92 || x === 52 || x === 4 || x === 65) nonMove = true;
+        else if (x === 53) machineMove = true;
+        else if (x === 28 || x === 30) homeMove = true;
         if (x === 0 || x === 1 || x === 2 || x === 3) mode = x;
         else if (x === 20) u = 1;
         else if (x === 21) u = 1 / 25.4;
@@ -84,7 +104,7 @@ function parse(text, opts) {
         else if (x === 90) inc = false;
       } else if (k === "M") {
         if (x === 6) m6 = true;
-        else if (x === 140) events.push({ line: li, kind: "M140" });
+        else if (x === 140) { events.push({ line: li, kind: "M140" }); zHome = true; }
       } else if (k === "T") {
         tWord = String(Math.round(x));
       } else if (k === "F") {
@@ -98,11 +118,22 @@ function parse(text, opts) {
       }
     }
     if (!any) continue;
+    if (cancelFrame) frame = 0;
+    if (setFrame !== null) {
+      frames.push(frameFrom(setFrame, w, u, li));
+      frame = frames.length - 1;
+    }
+    if (nonMove) { newPos = pos.slice(); ijk = null; } // G68.2 X0 Y0 Z0 / G10 / G92 ... are not moves
+    if (zHome) known[2] = false;
     if (m6) {
       curTool = tWord || curTool;
       events.push({ line: li, kind: "M6", tool: curTool });
       if (op && !op.toolChange) { op.tool = curTool; op.toolChange = true; }
     }
+    // drawing: a move is drawn only when its start is known in work coordinates; G53 / G28 / G30 moves never are
+    const startKnown = known[0] && known[1] && known[2] && !machineMove && !homeMove;
+    if (!nonMove) for (let i = 0; i < 3; i++) if ("XYZ"[i] in w) known[i] = !(machineMove || homeMove);
+    const hide = startKnown ? 0 : 1;
     const d = [newPos[0] - pos[0], newPos[1] - pos[1], newPos[2] - pos[2]];
     const dl = Math.hypot(d[0], d[1], d[2]);
     const isArc = (mode === 2 || mode === 3) && ijk && Math.hypot(ijk[0], ijk[1], ijk[2]) > 1e-9;
@@ -133,19 +164,87 @@ function parse(text, opts) {
         }
         const ex = p[0] - prev[0], ey = p[1] - prev[1], ez = p[2] - prev[2];
         const el = Math.hypot(ex, ey, ez);
-        if (el > 1e-9) push(el, ex / el, ey / el, ez / el, vmax === null ? -1 : vmax, r, li, 0);
+        if (el > 1e-9) push(el, ex / el, ey / el, ez / el, vmax === null ? -1 : vmax, r, li, 0, prev, hide | (j === k ? 2 : 0));
         prev = p;
       }
     } else {
-      push(dl, d[0] / dl, d[1] / dl, d[2] / dl, vmax === null ? -1 : vmax, Infinity, li, rapid ? 1 : 0);
+      push(dl, d[0] / dl, d[1] / dl, d[2] / dl, vmax === null ? -1 : vmax, Infinity, li, rapid ? 1 : 0, pos, hide | 2);
     }
     pos = newPos;
   }
   const sub = (a) => a.subarray(0, n);
   return {
-    nLines, tools, ops, events,
-    seg: { n, L: sub(L), DX: sub(DX), DY: sub(DY), DZ: sub(DZ), V: sub(V), R: sub(R), LN: sub(LN), RAP: sub(RAP) },
+    nLines, tools, ops, events, frames,
+    seg: { n, L: sub(L), DX: sub(DX), DY: sub(DY), DZ: sub(DZ), V: sub(V), R: sub(R), LN: sub(LN), RAP: sub(RAP),
+      PX: sub(PX), PY: sub(PY), PZ: sub(PZ), FR: sub(FR), GEO: sub(GEO) },
   };
+}
+
+// ---------- tilted work planes, for drawing ----------
+
+const D2R = Math.PI / 180;
+const rx = (t) => [1, 0, 0, 0, Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t)];
+const ry = (t) => [Math.cos(t), 0, Math.sin(t), 0, 1, 0, -Math.sin(t), 0, Math.cos(t)];
+const rz = (t) => [Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t), 0, 0, 0, 1];
+function mul(a, b) { // 3x3, row major
+  const c = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) c[3 * i + j] = a[3 * i] * b[j] + a[3 * i + 1] * b[3 + j] + a[3 * i + 2] * b[6 + j];
+  return c;
+}
+
+/** The frame a G68.2 / G68.3 / G68 line sets: the plane's axes in part coordinates (columns of R) and its origin O.
+ *  G68.2 X Y Z I J K U V W: the plane's X axis (IJK) and Y axis (UVW) as vectors (Fusion's vector output).
+ *  G68.2 X Y Z A B C: the rotary angles the table sits at (Hurco; Fusion's machine-angle output). The table turns the
+ *    part, so the plane is the machine frame turned back onto the part: R = Rz(C) Ry(B) Rx(A), the ISO directions
+ *    (positive = the tool turning right-handed about +X / +Y / +Z relative to the part).
+ *  G68.2 X Y Z I J K: Fanuc Euler angles, Z-X-Z.   G68 X Y R: a rotation about Z. */
+function frameFrom(code, w, u, line) {
+  const O = [(w.X || 0) * u, (w.Y || 0) * u, (w.Z || 0) * u];
+  let R;
+  if (code === 68) R = rz((w.R || 0) * D2R);
+  else if ("U" in w || "V" in w || "W" in w) {
+    const x = [w.I || 0, w.J || 0, w.K || 0], y = [w.U || 0, w.V || 0, w.W || 0];
+    const nx = Math.hypot(...x) || 1, ny = Math.hypot(...y) || 1;
+    const X = x.map((v) => v / nx), Y = y.map((v) => v / ny);
+    const Z = [X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]];
+    R = [X[0], Y[0], Z[0], X[1], Y[1], Z[1], X[2], Y[2], Z[2]];
+  } else if ("A" in w || "B" in w || "C" in w) {
+    R = mul(rz((w.C || 0) * D2R), mul(ry((w.B || 0) * D2R), rx((w.A || 0) * D2R)));
+  } else {
+    R = mul(rz((w.I || 0) * D2R), mul(rx((w.J || 0) * D2R), rz((w.K || 0) * D2R)));
+  }
+  return { O, R, line };
+}
+
+/**
+ * The program as line segments in part coordinates, for drawing. Moves whose start isn't known (the first move, and
+ * the moves after a G53 or an M140 Z home until every axis is programmed again) and G53 / G28 moves are left out.
+ * Returns {n, pos: Float32Array(6n) x0 y0 z0 x1 y1 z1, rapid: Uint8Array(n), end: Uint8Array(n) (1 = the line's
+ * programmed end point), line: Int32Array(n), frame: Uint16Array(n), frames: [{O, R, line}], ops, tools, nLines}.
+ */
+function toolpath(text, opts) {
+  const P = parse(text, opts);
+  const s = P.seg;
+  let n = 0;
+  for (let i = 0; i < s.n; i++) if (!(s.GEO[i] & 1)) n++;
+  const pos = new Float32Array(6 * n), rapid = new Uint8Array(n), end = new Uint8Array(n);
+  const line = new Int32Array(n), frame = new Uint16Array(n);
+  let k = 0;
+  for (let i = 0; i < s.n; i++) {
+    if (s.GEO[i] & 1) continue;
+    const f = P.frames[s.FR[i]], R = f.R, O = f.O;
+    const a = [s.PX[i], s.PY[i], s.PZ[i]];
+    const b = [a[0] + s.DX[i] * s.L[i], a[1] + s.DY[i] * s.L[i], a[2] + s.DZ[i] * s.L[i]];
+    for (let e = 0; e < 2; e++) {
+      const p = e ? b : a;
+      pos[6 * k + 3 * e] = O[0] + R[0] * p[0] + R[1] * p[1] + R[2] * p[2];
+      pos[6 * k + 3 * e + 1] = O[1] + R[3] * p[0] + R[4] * p[1] + R[5] * p[2];
+      pos[6 * k + 3 * e + 2] = O[2] + R[6] * p[0] + R[7] * p[1] + R[8] * p[2];
+    }
+    rapid[k] = s.RAP[i]; end[k] = s.GEO[i] & 2 ? 1 : 0; line[k] = s.LN[i]; frame[k] = s.FR[i];
+    k++;
+  }
+  return { n, pos, rapid, end, line, frame, frames: P.frames, ops: P.ops, tools: P.tools, nLines: P.nLines };
 }
 
 /** Time of each segment [s]: look-ahead trapezoid planner (forward / backward pass). */
@@ -255,4 +354,4 @@ function dur(s) {
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m`;
 }
 
-module.exports = { DEFAULTS, parse, plan, analyze, opAt, hms, dur };
+module.exports = { DEFAULTS, parse, plan, analyze, toolpath, frameFrom, opAt, hms, dur };
