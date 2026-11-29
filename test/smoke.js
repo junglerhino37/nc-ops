@@ -33,7 +33,7 @@ const vscode = {
   OverviewRulerLane: { Left: 1 }, StatusBarAlignment: { Right: 2 }, ConfigurationTarget: { Global: 1 },
   TextEditorRevealType: { AtTop: 3, InCenterIfOutsideViewport: 2 }, ViewColumn: { Beside: -2 }, RelativePattern: class {}, Uri: { file: (p) => ({ fsPath: p }) },
   Hover: class { constructor(md) { this.md = md; } },
-  languages: { registerHoverProvider: (sel, p) => { hover = p; return { dispose() {} }; } },
+  languages: { registerHoverProvider: (sel, p) => { hover = p; return { dispose() {} }; }, createDiagnosticCollection: () => ({ set() {}, delete() {}, dispose() {} }) },
   workspace: {
     getConfiguration: () => ({ get: (k) => settings[k] ?? null, update: (k, v) => { settings[k] = v; handlers.cfg.forEach((f) => f({ affectsConfiguration: (s) => s === "ncOps" || ("ncOps." + k).startsWith(s) })); return Promise.resolve(); } }),
     workspaceFolders: [], createFileSystemWatcher: () => ({ onDidChange() {}, onDidCreate() {}, dispose() {} }),
@@ -44,6 +44,7 @@ const vscode = {
     createTextEditorDecorationType: (o) => ({ o, key: (o.color ? o.color.id : "") + (o.fontWeight ? "Bold" : ""), dispose() {} }),
     createTreeView: (id, o) => { treeProvider = o.treeDataProvider; return treeView; },
     createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
+    createOutputChannel: () => ({ appendLine() {}, clear() {}, show() {}, dispose() {} }),
     registerWebviewViewProvider: (id, p) => { providers[id] = p; if (id === "ncOps.timeline") webviewProvider = p; return { dispose() {} }; },
     createWebviewPanel: (id, title) => { const w = mkWebview(); panels.push({ id, title, w }); return { webview: w, visible: true, reveal() {}, onDidChangeViewState() {}, onDidDispose() {}, set iconPath(v) {} }; },
     onDidChangeActiveTextEditor: on("active"), onDidChangeVisibleTextEditors: on("visible"),
@@ -56,7 +57,7 @@ const origLoad = Module._load;
 Module._load = function (req, ...rest) { return req === "vscode" ? vscode : origLoad.call(this, req, ...rest); };
 
 const ext = require("../extension.js");
-ext.activate({ subscriptions: [], asAbsolutePath: (p) => path.join(__dirname, "..", p) });
+ext.activate({ subscriptions: [], asAbsolutePath: (p) => path.join(__dirname, "..", p), workspaceState: { get() {}, update() { return Promise.resolve(); } } });
 // the webview resolves and says ready
 let msgHandler;
 webviewProvider.resolveWebviewView({ visible: true, onDidChangeVisibility() {},

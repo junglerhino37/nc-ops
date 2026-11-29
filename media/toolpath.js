@@ -10,7 +10,7 @@
 
   // ---------- settings the viewer remembers ----------
   const saved = vscode.getState() || {};
-  const ui = Object.assign({ feed: true, rapid: true, points: false, others: "dim", upTo: false, color: "op", legend: true, speed: 4, follow: true }, saved.ui || {});
+  const ui = Object.assign({ feed: true, rapid: true, points: false, others: "dim", upTo: false, color: "op", legend: true, speed: 4, follow: true, marks: true }, saved.ui || {});
   if (!(ui.speed >= 0 && ui.speed <= 9)) ui.speed = 4;
   function save() { vscode.setState({ ui, cam: prog ? { file: prog.file, cam } : null }); }
 
@@ -60,7 +60,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, m.col); gl.enableVertexAttribArray(A.col); gl.vertexAttribPointer(A.col, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.kind); gl.enableVertexAttribArray(A.kind); gl.vertexAttribPointer(A.kind, 1, gl.UNSIGNED_BYTE, false, 0, 0);
   }
-  const lines = mesh(), points = mesh(), overlay = mesh(), axes = mesh();
+  const lines = mesh(), points = mesh(), overlay = mesh(), axes = mesh(), marks = mesh(), markRims = mesh();
 
   // ---------- colors ----------
   const dark = () => !document.body.classList.contains("vscode-light");
@@ -136,6 +136,48 @@
     col.set([255, 255, 255, 230, 255, 255, 255, 230], 8 * k);
     fill(overlay, pos, col, kind);
     overlay.tip = t;
+  }
+
+  // ---------- NC Check's findings ----------
+  const CHECK = {
+    "holder-in-stock": { rgb: [255, 59, 59], name: "Holder hits stock" },
+    "body-in-stock": { rgb: [255, 59, 59], name: "Neck or shank hits stock" },
+    "gouge": { rgb: [217, 70, 239], name: "Gouges the part" },
+    "rapid-in-material": { rgb: [255, 140, 26], name: "Rapid through material" },
+    "vise-contact": { rgb: [255, 209, 26], name: "Touches the vise" },
+  };
+  const checkOf = (type) => CHECK[type] || { rgb: [255, 59, 59], name: type };
+  let check = { marks: [], byLine: new Map(), stale: false, total: 0, checked: false };
+  function setCheck(m) {
+    check = { marks: m.marks || [], byLine: new Map((m.marks || []).map((k) => [k.line, k])), stale: !!m.stale, total: m.total || 0, checked: !!m.checked };
+    $("marksLbl").style.display = check.marks.length ? "" : "none";
+    buildMarks(); buildLegend(); infoLine(); changed();
+  }
+  function buildMarks() {
+    marks.count = markRims.count = 0;
+    if (!prog || !check.marks.length) return;
+    const n = check.marks.length, pos = new Float32Array(3 * n), col = new Uint8Array(4 * n), rim = new Uint8Array(4 * n);
+    let k = 0;
+    for (const mk of check.marks) {
+      // the last move of the flagged line, or the move before it when the line itself doesn't move
+      let s = firstSegAfter(mk.line) - 1;
+      if (s < 0) continue;
+      pos.set(prog.pos.subarray(6 * s + 3, 6 * s + 6), 3 * k);
+      // the worst kind first: a crash over a gouge over a rapid over the vise
+      const order = ["holder-in-stock", "body-in-stock", "gouge", "rapid-in-material", "vise-contact"];
+      const ty = order.find((o) => mk.types.includes(o)) || mk.types[0];
+      col.set([...checkOf(ty).rgb, 255], 4 * k);
+      rim.set(dark() ? [20, 20, 20, 255] : [255, 255, 255, 255], 4 * k);
+      k++;
+    }
+    fill(marks, pos.subarray(0, 3 * k), col.subarray(0, 4 * k), new Uint8Array(k).fill(2));
+    fill(markRims, pos.subarray(0, 3 * k), rim.subarray(0, 4 * k), new Uint8Array(k).fill(2));
+  }
+  function infoLine() {
+    if (!prog) return;
+    const tilted = prog.frames.length > 1;
+    info.textContent = `${prog.n.toLocaleString()} moves · ${prog.ops.length} ops` + (tilted ? " · 3+2 planes turned onto the part" : "") +
+      (check.checked ? " · NC Check: " + (check.total ? check.total + " problem" + (check.total === 1 ? "" : "s") : "clean") + (check.stale ? " (older than the file)" : "") : "");
   }
 
   // ---------- camera ----------
@@ -231,6 +273,13 @@
       bind(overlay); range(overlay, 0, overlay.count, 1);
       gl.uniform1f(U.uRound, 1); gl.uniform1f(U.uSize, 9 * dpr);
       gl.drawArrays(gl.POINTS, overlay.count - 2, 1);
+      gl.uniform1f(U.uRound, 0);
+    }
+    // NC Check's marks last: a problem stays visible even under the tool
+    if (ui.marks && marks.count) {
+      gl.uniform1f(U.uRound, 1); gl.uniform1f(U.uAlpha, 1);
+      bind(markRims); gl.uniform1f(U.uSize, 13 * dpr); gl.drawArrays(gl.POINTS, 0, markRims.count);
+      bind(marks); gl.uniform1f(U.uSize, 9 * dpr); gl.drawArrays(gl.POINTS, 0, marks.count);
       gl.uniform1f(U.uRound, 0);
     }
   }
@@ -347,6 +396,11 @@
     rows.push(`<div class="row">${sw(RAPID)}<span class="nm">Rapid (G0)</span></div>`);
     rows.push(`<div class="row">${sw(dark() ? [255, 230, 90] : [200, 120, 0])}<span class="nm">Your line, or the move playing</span></div>`);
     rows.push(`<div class="row">${sw([255, 255, 255], " dot")}<span class="nm">The tool, with its axis</span></div>`);
+    if (check.marks.length) {
+      const counts = {};
+      for (const mk of check.marks) for (const ty of mk.types) counts[ty] = (counts[ty] || 0) + 1;
+      for (const [ty, c] of Object.entries(counts)) rows.push(`<div class="row">${sw(checkOf(ty).rgb, " dot")}<span class="nm">${esc(checkOf(ty).name)}</span><span class="t">${c} line${c === 1 ? "" : "s"}</span></div>`);
+    }
     if (ui.points) rows.push(`<div class="row">${sw(dark() ? [235, 235, 235] : [40, 40, 40], " dot small")}<span class="nm">Programmed points</span></div>`);
     rows.push(`<div class="row axes"><b style="color:#e6484d">X</b> <b style="color:#3fb66b">Y</b> <b style="color:#4c8cf0">Z</b> <span class="nm">at the work zero</span></div>`);
     el.innerHTML = `<div class="lh">${ui.color === "op" ? "Operations" : ui.color === "tool" ? "Tools" : "Moves"}</div>` + rows.join("");
@@ -467,6 +521,13 @@
     const b = document.createElement("div"); b.className = "muted";
     b.textContent = "line " + (line + 1) + (o >= 0 ? " · " + prog.ops[o].name : "") + (prog.rapid[i] ? " · rapid" : "") + " · click to go there";
     tip.appendChild(b);
+    const mk = check.byLine.get(line);
+    if (mk) for (let j = 0; j < mk.text.length; j++) {
+      const c = document.createElement("div"); c.className = "bad";
+      c.style.color = "rgb(" + checkOf(mk.types[j]).rgb.join(",") + ")";
+      c.textContent = "⚠ NC Check: " + mk.text[j];
+      tip.appendChild(c);
+    }
     tip.style.display = "block";
     const W = canvas.clientWidth;
     tip.style.left = Math.min(lastMouse.x + 14, Math.max(4, W - tip.offsetWidth - 4)) + "px";
@@ -478,12 +539,14 @@
   function syncBar() {
     $("feed").checked = ui.feed; $("rapid").checked = ui.rapid; $("points").checked = ui.points;
     $("upto").checked = ui.upTo; $("others").value = ui.others; $("color").value = ui.color;
-    $("legendOn").checked = ui.legend; $("follow").checked = ui.follow; $("speed").value = ui.speed;
+    $("legendOn").checked = ui.legend; $("follow").checked = ui.follow; $("speed").value = ui.speed; $("marksOn").checked = ui.marks;
   }
   for (const id of ["feed", "rapid", "points", "upto"]) $(id).addEventListener("change", (e) => {
     ui[id === "upto" ? "upTo" : id] = e.target.checked; if (id === "points") buildLegend(); changed();
   });
   $("legendOn").addEventListener("change", (e) => { ui.legend = e.target.checked; buildLegend(); save(); });
+  $("marksOn").addEventListener("change", (e) => { ui.marks = e.target.checked; changed(); });
+  $("runCheck").addEventListener("click", () => vscode.postMessage({ type: "runCheck" }));
   $("follow").addEventListener("change", (e) => { ui.follow = e.target.checked; save(); });
   $("speed").addEventListener("input", (e) => { ui.speed = +e.target.value; syncPlay(); save(); });
   $("play").addEventListener("click", () => (play.on ? playPause() : playStart()));
@@ -542,8 +605,7 @@
     buildColors(); buildAxes();
     empty.style.display = n ? "none" : "block";
     if (!n) empty.textContent = "No moves to draw in this program.";
-    const tilted = m.frames.length > 1;
-    info.textContent = `${n.toLocaleString()} moves · ${ops.length} ops` + (tilted ? " · 3+2 planes turned onto the part" : "");
+    infoLine(); buildMarks();
     proj = null; projDirty = true;
     if (saved.cam && saved.cam.file === m.file && !sameFile) { Object.assign(cam, saved.cam.cam); saved.cam = null; changed(); }
     else if (!sameFile) requestAnimationFrame(() => { resize(); view("iso"); });
@@ -582,13 +644,14 @@
     const m = ev.data || {};
     if (m.type === "program") load(m);
     else if (m.type === "cursor") setCursor(m.line);
+    else if (m.type === "check") setCheck(m);
     else if (m.type === "peek") { peekText[m.line] = m.text; if (hoverSeg >= 0 && prog.line[hoverSeg] === m.line) showTip(hoverSeg, m.text); }
-    else if (m.type === "empty") { playStop(); prog = null; buildLegend(); empty.style.display = "block"; empty.textContent = m.text || "Open a posted NC program to see its toolpath."; info.textContent = ""; $("here").textContent = ""; changed(); }
+    else if (m.type === "empty") { playStop(); prog = null; check = { marks: [], byLine: new Map(), stale: false, total: 0, checked: false }; buildMarks(); buildLegend(); empty.style.display = "block"; empty.textContent = m.text || "Open a posted NC program to see its toolpath."; info.textContent = ""; $("here").textContent = ""; changed(); }
   });
   syncBar();
   resize();
   changed();
   vscode.postMessage({ type: "ready" });
   window.__ncOps = { get prog() { return prog; }, cam, ui, pick, fit, view, setCursor, buildColors: () => prog && buildColors(), draw: () => { resize(); draw(); },
-    play, playStart, playPause, playStop, advance, buildLegend }; // for tests and the README clips
+    play, playStart, playPause, playStop, advance, buildLegend, get check() { return check; }, setCheck }; // for tests and the README clips
 })();

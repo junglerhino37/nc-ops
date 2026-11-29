@@ -1,8 +1,8 @@
 {
   "name": "nc-ops",
   "displayName": "NC Ops — CNC operations & cycle time",
-  "description": "Bookmarks for every operation in a posted CNC / G-code program with a predicted run time from a look-ahead acceleration model, color-coded G-code (rapids red, cuts blue), and a 3D toolpath view: spin it, hide rapids, click a move to go to its line.",
-  "version": "0.5.0",
+  "description": "Bookmarks for every operation in a posted CNC / G-code program with a predicted run time, color-coded G-code, a 3D toolpath view you can play, and a front end for NC Check (crashes, gouges, rapids through material, air cutting by line).",
+  "version": "0.6.0",
   "publisher": "softjaw",
   "author": {
     "name": "Chris Rouxel",
@@ -35,7 +35,9 @@
     "bookmarks",
     "toolpath",
     "backplot",
-    "viewer"
+    "viewer",
+    "simulation",
+    "collision"
   ],
   "engines": {
     "vscode": "^1.80.0"
@@ -59,7 +61,7 @@
     "onStartupFinished"
   ],
   "scripts": {
-    "test": "node test/model.test.js && node test/fit.test.js && node test/toolpath.test.js && node test/smoke.js && node test/calibrate.smoke.js",
+    "test": "node test/model.test.js && node test/fit.test.js && node test/toolpath.test.js && node test/nccheck.test.js && node test/smoke.js && node test/calibrate.smoke.js && node test/check.smoke.js",
     "demo": "node scripts/make-demo.js",
     "package": "npx --yes @vscode/vsce@3.2.1 package -o nc-ops.vsix"
   },
@@ -158,6 +160,28 @@
         "title": "Toggle color-coded G-code",
         "category": "NC Ops",
         "icon": "$(symbol-color)"
+      },
+      {
+        "command": "ncOps.check",
+        "title": "Check with NC Check",
+        "category": "NC Ops",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "ncOps.openCheckViewer",
+        "title": "Open the NC Check stock viewer",
+        "category": "NC Ops",
+        "icon": "$(package)"
+      },
+      {
+        "command": "ncOps.openCheckReport",
+        "title": "Open the NC Check report",
+        "category": "NC Ops"
+      },
+      {
+        "command": "ncOps.clearCheck",
+        "title": "Clear the NC Check results",
+        "category": "NC Ops"
       }
     ],
     "menus": {
@@ -206,6 +230,31 @@
           "command": "ncOps.toggleColorCode",
           "when": "view == ncOps.ops",
           "group": "more@3"
+        },
+        {
+          "command": "ncOps.check",
+          "when": "view == ncOps.ops",
+          "group": "navigation@6"
+        },
+        {
+          "command": "ncOps.check",
+          "when": "view == ncOps.toolpath",
+          "group": "navigation@0"
+        },
+        {
+          "command": "ncOps.openCheckViewer",
+          "when": "view == ncOps.ops",
+          "group": "more@4"
+        },
+        {
+          "command": "ncOps.openCheckReport",
+          "when": "view == ncOps.ops",
+          "group": "more@5"
+        },
+        {
+          "command": "ncOps.clearCheck",
+          "when": "view == ncOps.ops",
+          "group": "more@6"
         }
       ],
       "commandPalette": [
@@ -335,6 +384,27 @@
           "type": "boolean",
           "default": true,
           "description": "Hovering a G or M code (or a word like F or S) says what it does."
+        },
+        "ncOps.check.folder": {
+          "type": "string",
+          "default": "",
+          "description": "The NC Check folder (https://github.com/junglerhino37/nc-check), set up once with its setup.ps1 or setup.sh. ~ and ${workspaceFolder} work. Empty: NC Ops asks the first time you check a program."
+        },
+        "ncOps.check.python": {
+          "type": "string",
+          "default": "",
+          "description": "The Python to run NC Check with. Empty: the .venv that NC Check's setup made."
+        },
+        "ncOps.check.voxel": {
+          "type": "number",
+          "default": 0.5,
+          "minimum": 0.1,
+          "description": "NC Check's voxel size [mm]: smaller is finer and slower. 1 for a quick look, 0.25 for small parts."
+        },
+        "ncOps.check.useGpu": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use NC Check's GPU checker when PyTorch is installed (much faster on long programs). Off: the NumPy checker."
         }
       }
     },

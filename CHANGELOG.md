@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 (2026-11-29)
+
+- **NC Ops is a front end for [NC Check](https://github.com/junglerhino37/nc-check)**, the free checker that replays a posted
+  program against a voxel model of the stock. **Check with NC Check** (the shield in the Operations and Toolpath
+  panels, or **✓ Check** in the toolpath view) sends the open program to it. The first time, it asks where NC Check
+  is. It finds the program's check bundle beside it, or asks once and remembers. Its progress shows in a
+  notification you can cancel, and its output in the *NC Check* output panel.
+- **What it finds shows up where you work:**
+  - every crash, gouge, rapid through material and vise contact is an error on its line, in the Problems panel and
+    as a squiggle;
+  - a colored mark sits at each flagged line in the toolpath view, with a legend row per kind and the finding in
+    the hover;
+  - each op in the list shows its air-cut time and the count of moves with problems.
+- **The stock viewer** (the stock after each op, in 3D) opens in a tab, and so does the report.
+- Results live beside the program, in `<program>.nccheck/`. A check run from the command line shows up when you
+  open the program, and a check older than the file says so.
+- Settings: `ncOps.check.folder`, `ncOps.check.python`, `ncOps.check.voxel`, `ncOps.check.useGpu`.
+
 ## 0.5.0 (2026-11-29)
 
 - **Play the program** in the toolpath view. Type a line (or leave it empty to start at the editor's line) and press

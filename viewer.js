@@ -15,6 +15,7 @@ class Viewer {
     this.panel = null;
     this.geo = null;          // {key, msg}
     this.sent = new WeakMap(); // webview -> key of the program it has
+    this.sentCheck = new WeakMap(); // webview -> key of the check marks it has
     this.lastLine = null;
   }
 
@@ -42,10 +43,11 @@ class Viewer {
     webview.html = html(webview, this.ctx, isPanel);
     this.views.set(webview, visible);
     webview.onDidReceiveMessage((m) => {
-      if (m.type === "ready") { this.sent.delete(webview); this.push(true); }
+      if (m.type === "ready") { this.sent.delete(webview); this.sentCheck.delete(webview); this.push(true); }
       else if (m.type === "goto") this.hooks.goto(m.line);
       else if (m.type === "reveal") this.hooks.reveal(m.line);
       else if (m.type === "openLarge") this.open();
+      else if (m.type === "runCheck" && this.hooks.runCheck) this.hooks.runCheck();
       else if (m.type === "maximize") maximize();
       else if (m.type === "peek") {
         const doc = this.hooks.doc();
@@ -68,6 +70,9 @@ class Viewer {
       }
       const g = this.geometry(doc);
       if (this.sent.get(w) !== g.key) { w.postMessage(g.msg); this.sent.set(w, g.key); force = true; }
+      // NC Check's findings, by line (after the program, so the view can place them)
+      const ck = this.hooks.check ? this.hooks.check(doc) : null, ckKey = g.key + "|" + (ck ? ck.key + ck.stale : "none");
+      if (this.sentCheck.get(w) !== ckKey) { w.postMessage({ type: "check", marks: ck ? ck.marks : [], stale: !!(ck && ck.stale), total: ck ? ck.total : 0, checked: !!ck }); this.sentCheck.set(w, ckKey); }
     }
     const line = doc ? this.hooks.line() : -1;
     if (doc && (force || line !== this.lastLine)) {
@@ -121,6 +126,8 @@ function html(webview, ctx, isPanel) {
     <label title="Leave out what comes after the editor's line"><input type="checkbox" id="upto">Up to here</label>
     <select id="color" title="Color the moves by"><option value="op">Color: op</option><option value="tool">Color: tool</option><option value="move">Color: move</option></select>
     <label title="What each color means"><input type="checkbox" id="legendOn">Legend</label>
+    <label id="marksLbl" title="NC Check's findings: crashes, gouges, rapids through material, vise contact" style="display:none"><input type="checkbox" id="marksOn">Problems</label>
+    <button id="runCheck" title="Check this program with NC Check: replays it against a voxel model of the stock">✓ Check</button>
   </span>
   <span class="grp play">
     <button id="play" class="primary" title="Play the program from the line (space)">▶ Play</button><button id="stop" title="Stop: back to following the editor">■</button>
@@ -187,6 +194,7 @@ const CSS = `
   .tip { position: absolute; display: none; max-width: 80%; pointer-events: none; z-index: 3; padding: 4px 7px;
          background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
          border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px; font-size: .92em; }
+  .tip .bad { font-weight: 600; margin-top: 2px; }
   .tip .code { font-family: var(--vscode-editor-font-family); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .muted, .help, .foot { color: var(--vscode-descriptionForeground); }
   .foot { position: absolute; left: 6px; right: 6px; top: 4px; display: flex; justify-content: space-between; gap: 8px;

@@ -7,6 +7,7 @@ const model = require("./model.js");
 const calibrate = require("./calibrate.js");
 const { Viewer } = require("./viewer.js");
 const hl = require("./highlight.js");
+const nccheck = require("./nccheck.js");
 
 const cache = new Map(); // uri -> {version, result}
 let machine = { params: {}, source: "built-in defaults", file: null };
@@ -118,12 +119,14 @@ class OpsTree {
     it.id = `${this.doc ? this.doc.uri.toString() : ""}#${op.index}:${op.line}`;
     it.iconPath = new vscode.ThemeIcon(op.toolChange ? "bookmark" : "circle-small-filled");
     const tool = op.tool ? `T${op.tool}` : "";
-    it.description = tool;
+    const ck = checkResults(this.doc), ca = ck && ck.ops.get(op.name);
+    it.description = tool + (ca ? `  ·  ${Math.round(ca.airPct)}% air` + (ca.events ? `  ·  ⚠ ${ca.events}` : "") : "");
     const md = new vscode.MarkdownString(undefined, true);
     md.appendMarkdown(`**${op.name}**\n\n`);
     md.appendMarkdown(`$(clock) ${model.dur(op.seconds)}  ·  starts at runtime ${model.hms(op.start)}, ends ${model.hms(op.start + op.seconds)}\n\n`);
     md.appendMarkdown(`feed ${model.dur(op.feedS)}  ·  rapid ${model.dur(op.rapidS)}  ·  tool change / Z home ${model.dur(op.fixed)}\n\n`);
     if (op.tool) md.appendMarkdown(`T${op.tool}${op.toolDesc ? ` — ${op.toolDesc}` : ""}${op.toolChange ? "" : " (no tool change)"}\n\n`);
+    if (ca) md.appendMarkdown(`$(shield) NC Check: cut ${ca.cutCm3.toFixed(1)} cm³, air at feed ${Math.round(ca.airPct)}% (${model.dur(ca.airS)} of ${model.dur(ca.feedS)})${ca.events ? `, **${ca.events} move${ca.events === 1 ? "" : "s"} with problems**` : ""}${ck.stale ? " (the check is older than the file)" : ""}\n\n`);
     md.appendMarkdown(`line ${op.line + 1}`);
     it.tooltip = md;
     it.command = { command: "ncOps.goto", title: "Go to operation", arguments: [op.line] };
@@ -327,6 +330,146 @@ const hoverProvider = {
   },
 };
 
+// ---------- NC Check: run it on the program, show what it finds ----------
+
+const checks = new Map(); // program path -> results (nccheck.readResults), or null when there are none
+let diags = null, checkOut = null, checkJob = null, extCtx = null;
+const wsFolder = () => { const w = (vscode.workspace.workspaceFolders || [])[0]; return w ? w.uri.fsPath : ""; };
+
+function checkResults(doc) {
+  if (!doc || doc.isUntitled || !doc.fileName) return null;
+  if (!checks.has(doc.fileName)) loadCheck(doc);
+  return checks.get(doc.fileName) || null;
+}
+
+function loadCheck(doc) {
+  const r = nccheck.readResults(nccheck.resultsFor(doc.fileName), doc.fileName);
+  checks.set(doc.fileName, r);
+  if (diags) {
+    if (!r) diags.delete(doc.uri);
+    else {
+      const list = [];
+      for (const [li, evs] of r.byLine) {
+        if (li >= doc.lineCount) continue;
+        for (const e of evs) {
+          const d = new vscode.Diagnostic(doc.lineAt(li).range, e.text + (r.stale ? " (this check is older than the file)" : ""),
+            e.sev === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
+          d.source = "NC Check"; d.code = e.type;
+          list.push(d);
+        }
+      }
+      diags.set(doc.uri, list);
+    }
+  }
+  return r;
+}
+
+/** What the toolpath view marks: each line with problems. */
+function checkMarks(doc) {
+  const r = checkResults(doc);
+  if (!r) return null;
+  return { key: String(r.when), stale: r.stale, total: r.total,
+    marks: [...r.byLine].map(([line, evs]) => ({ line, types: evs.map((e) => e.type), text: evs.map((e) => e.text) })) };
+}
+
+async function runCheck() {
+  const ed = ncEditor();
+  const doc = ed ? ed.document : tree.doc && !tree.doc.isClosed ? tree.doc : null;
+  if (!doc) { vscode.window.showInformationMessage("NC Check: open a posted program first."); return; }
+  if (doc.isUntitled) { vscode.window.showInformationMessage("NC Check reads the program from disk: save it first."); return; }
+  if (doc.isDirty && !(await doc.save())) return;
+  if (checkJob) { vscode.window.showInformationMessage("NC Check is already checking a program."); return; }
+  // NC Check itself
+  let folder = nccheck.expand(cfg().get("check.folder"), wsFolder());
+  if (!nccheck.isNcCheckFolder(folder)) {
+    const pick = await vscode.window.showInformationMessage(
+      "NC Ops sends the program to NC Check, a free checker that replays it against a voxel model of the stock: crashes, gouges, rapids through material, vise contact and air cutting. Where is NC Check?",
+      "Choose its folder…", "Get NC Check");
+    if (pick === "Get NC Check") { vscode.env.openExternal(vscode.Uri.parse(nccheck.RELEASES)); return; }
+    if (pick !== "Choose its folder…") return;
+    const f = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: "Use this NC Check folder" });
+    if (!f || !f.length) return;
+    folder = f[0].fsPath;
+    if (!nccheck.isNcCheckFolder(folder)) { vscode.window.showErrorMessage(`NC Check: there's no check.py in ${folder}. Pick the folder you unzipped NC Check into.`); return; }
+    await cfg().update("check.folder", folder, vscode.ConfigurationTarget.Global);
+  }
+  const python = nccheck.pythonFor(folder, nccheck.expand(cfg().get("check.python"), wsFolder()));
+  if (!python) {
+    const pick = await vscode.window.showErrorMessage(`NC Check isn't set up yet: run setup.ps1 (Windows) or setup.sh (macOS, Linux) in ${folder} once.`, "How");
+    if (pick) vscode.env.openExternal(vscode.Uri.parse(nccheck.RELEASES));
+    return;
+  }
+  // the program's check bundle: remembered, beside the program, or picked
+  const key = "ncOps.bundle:" + doc.fileName;
+  let bundle = extCtx.workspaceState.get(key);
+  if (!nccheck.isBundle(bundle)) bundle = nccheck.findBundle(doc.fileName);
+  if (!bundle) {
+    const f = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
+      defaultUri: vscode.Uri.file(path.dirname(doc.fileName)), openLabel: "Use this check bundle",
+      title: `The check bundle for ${path.basename(doc.fileName)}: the folder with bundle.json (Fusion: NC Check's ExportCheckBundle script)` });
+    if (!f || !f.length) return;
+    bundle = f[0].fsPath;
+    if (!nccheck.isBundle(bundle)) { vscode.window.showErrorMessage(`NC Check: there's no bundle.json in ${bundle}.`); return; }
+  }
+  await extCtx.workspaceState.update(key, bundle);
+  const out = nccheck.resultsFor(doc.fileName);
+  checkOut.clear();
+  checkOut.appendLine(`NC Check: ${doc.fileName}\n  bundle ${bundle}\n  results ${out}\n`);
+  const res = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `NC Check: ${path.basename(doc.fileName)}`, cancellable: true },
+    (progress, token) => {
+      const job = nccheck.run({ folder, python, bundle, programs: [doc.fileName], out, voxel: cfg().get("check.voxel") || 0.5, cpu: !cfg().get("check.useGpu") },
+        (line) => { checkOut.appendLine(line); progress.report({ message: line.trim().slice(0, 90) }); });
+      checkJob = job;
+      token.onCancellationRequested(() => job.kill());
+      return job.promise.then((r) => { checkJob = null; r.cancelled = token.isCancellationRequested; return r; });
+    });
+  if (res.cancelled) { vscode.window.showInformationMessage("NC Check stopped."); return; }
+  if (!res.ok) {
+    const pick = await vscode.window.showErrorMessage(`NC Check couldn't finish: ${res.message}`, "Show its output");
+    if (pick) checkOut.show();
+    return;
+  }
+  const r = loadCheck(doc);
+  refreshAll();
+  const airS = [...r.ops.values()].reduce((a, o) => a + o.airS, 0), feedS = [...r.ops.values()].reduce((a, o) => a + o.feedS, 0);
+  const air = feedS ? ` Air at feed: ${Math.round(100 * airS / feedS)}% (${model.dur(airS)}).` : "";
+  const buttons = r.viewer ? ["Open the stock viewer"] : [];
+  const pick = r.total
+    ? await vscode.window.showWarningMessage(`NC Check found ${r.total} problem${r.total === 1 ? "" : "s"} on ${r.byLine.size} line${r.byLine.size === 1 ? "" : "s"}.${air}`, "Show problems", ...buttons)
+    : await vscode.window.showInformationMessage(`NC Check: clean. No crash, gouge, rapid through material or vise contact found at ${r.voxel} mm.${air}`, ...buttons);
+  if (pick === "Show problems") vscode.commands.executeCommand("workbench.actions.view.problems");
+  if (pick === "Open the stock viewer") openCheckViewer();
+}
+
+let stockPanel = null;
+function openCheckViewer() {
+  const ed = ncEditor(); const doc = ed ? ed.document : tree.doc;
+  const r = doc ? (checks.delete(doc.fileName), checkResults(doc)) : null;
+  if (!r || !r.viewer) { vscode.window.showInformationMessage("NC Check: no stock viewer for this program yet. Run the check first."); return; }
+  if (!stockPanel) {
+    stockPanel = vscode.window.createWebviewPanel("ncOps.stock", "NC Check: stock", vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
+    stockPanel.onDidDispose(() => { stockPanel = null; });
+  }
+  stockPanel.title = "Stock: " + path.basename(doc.fileName);
+  stockPanel.webview.html = fs.readFileSync(r.viewer, "utf8");
+  stockPanel.reveal(undefined, true);
+}
+
+function openCheckReport() {
+  const ed = ncEditor(); const doc = ed ? ed.document : tree.doc;
+  const r = doc ? checkResults(doc) : null;
+  if (!r || !r.md) { vscode.window.showInformationMessage("NC Check: no report for this program yet. Run the check first."); return; }
+  vscode.commands.executeCommand("markdown.showPreview", vscode.Uri.file(r.md));
+}
+
+function clearCheck() {
+  const ed = ncEditor(); const doc = ed ? ed.document : tree.doc;
+  if (!doc) return;
+  checks.set(doc.fileName, null);
+  if (diags) diags.delete(doc.uri);
+  refreshAll();
+}
+
 // ---------- wiring ----------
 
 let tree, treeView, timeline, status, viewer;
@@ -367,7 +510,9 @@ function update(force) {
   const r = result(doc);
   if (tree.doc !== doc || tree.items !== r.ops || force) {
     tree.doc = doc; tree.items = r.ops; tree.refresh();
-    treeView.message = `${path.basename(doc.fileName)}  ·  ${model.dur(r.total)} predicted  ·  ${r.ops.length} ops`;
+    const ck = checkResults(doc);
+    treeView.message = `${path.basename(doc.fileName)}  ·  ${model.dur(r.total)} predicted  ·  ${r.ops.length} ops` +
+      (ck ? `  ·  NC Check: ${ck.total ? `${ck.total} problem${ck.total === 1 ? "" : "s"}` : "clean"}${ck.stale ? " (older than the file)" : ""}` : "");
   }
   const line = topLine(editor, r);
   const cur = model.opAt(r, line);
@@ -407,6 +552,10 @@ function activate(ctx) {
   loadMachine();
   makeDecos(ctx);
   makeColorDecos();
+  extCtx = ctx;
+  diags = vscode.languages.createDiagnosticCollection("NC Check");
+  checkOut = vscode.window.createOutputChannel("NC Check");
+  ctx.subscriptions.push(diags, checkOut, { dispose: () => checkJob && checkJob.kill() });
   tree = new OpsTree();
   treeView = vscode.window.createTreeView("ncOps.ops", { treeDataProvider: tree, showCollapseAll: false });
   timeline = new TimelineView(ctx);
@@ -428,6 +577,8 @@ function activate(ctx) {
     },
     params: () => Object.assign({}, model.DEFAULTS, machine.params),
     opHeader: opHeaderRegex,
+    check: checkMarks,
+    runCheck: () => vscode.commands.executeCommand("ncOps.check"),
   });
   ctx.subscriptions.push(vscode.window.registerWebviewViewProvider("ncOps.toolpath", viewer, { webviewOptions: { retainContextWhenHidden: true } }));
 
@@ -462,6 +613,10 @@ function activate(ctx) {
     vscode.commands.registerCommand("ncOps.toggleColorCode", () => flip("colorCode")),
     vscode.commands.registerCommand("ncOps.refresh", () => { loadMachine(); cache.clear(); refreshAll(); }),
     vscode.commands.registerCommand("ncOps.openToolpath", () => viewer.open()),
+    vscode.commands.registerCommand("ncOps.check", runCheck),
+    vscode.commands.registerCommand("ncOps.openCheckViewer", openCheckViewer),
+    vscode.commands.registerCommand("ncOps.openCheckReport", openCheckReport),
+    vscode.commands.registerCommand("ncOps.clearCheck", clearCheck),
     vscode.commands.registerCommand("ncOps.showToolpath", () => vscode.commands.executeCommand("ncOps.toolpath.focus")),
     vscode.commands.registerCommand("ncOps.showTimeline", () => vscode.commands.executeCommand("ncOps.timeline.focus")),
     vscode.commands.registerCommand("ncOps.calibrate", () => calibrate.open(ctx, {
@@ -472,7 +627,10 @@ function activate(ctx) {
 
   let scrollTimer = null, editTimer = null, selTimer = null, colorTimer = null;
   ctx.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor((e) => { if (e && isNc(e.document)) decorate(e); lastCurrent = -2; update(true); }),
+    vscode.window.onDidChangeActiveTextEditor((e) => {
+      if (e && isNc(e.document)) { if (!e.document.isUntitled) checks.delete(e.document.fileName); decorate(e); }
+      lastCurrent = -2; update(true);
+    }),
     vscode.window.onDidChangeVisibleTextEditors((eds) => { for (const e of eds) if (isNc(e.document)) decorate(e); update(); }),
     vscode.window.onDidChangeTextEditorVisibleRanges((ev) => {
       if (!isNc(ev.textEditor.document)) return;

@@ -86,6 +86,39 @@ machines), with the plane's X and Y vectors, or with Euler angles.
 
 ![A pocket on five faces of a cube, from examples/five-sides.nc](images/toolpath-spin.gif)
 
+## Check it with NC Check
+
+[NC Check](https://github.com/junglerhino37/nc-check) is a free checker that replays a posted program against a voxel
+model of the stock, tool and holder included. It finds crashes, gouges, rapids through material, vise contact and air
+cutting. NC Ops is its front end: **Check with NC Check** (the shield in the Operations or Toolpath panel title, or
+**✓ Check** in the toolpath view) sends the open program to it and shows what it finds where you're working:
+
+- **In the editor:** each finding is an error on its line, in the **Problems** panel and as a squiggle.
+- **On the toolpath:** a mark at each flagged line, red for a crash, purple for a gouge, orange for a rapid through
+  material, yellow for the vise. The legend counts them, and hovering a move says what was found.
+- **In the ops list:** each op's air-cut time and how many of its moves have problems.
+- **The stock:** *Open the NC Check stock viewer* shows the stock after each op in 3D, in a tab.
+
+![NC Check's findings on the toolpath: holder hits in red, a rapid through material in orange, with the legend](images/check-marks.png)
+
+To set it up:
+
+1. Get NC Check and run its setup once (see [its README](https://github.com/junglerhino37/nc-check#install)).
+2. Export the job's **check bundle** (the part, stock, fixtures and tools) into a folder beside the program, for
+   example `bundle/`. Fusion users run NC Check's *ExportCheckBundle* script.
+3. Click **Check with NC Check**. The first time, NC Ops asks where NC Check is (`ncOps.check.folder`). If it
+   can't find the bundle beside the program, it asks for that once too and remembers it for that file.
+
+Results go beside the program in `<program>.nccheck/`. A check run from the command line into that folder shows up
+when you open the program. A check older than the program says so on every finding.
+
+| Setting | |
+|---|---|
+| `ncOps.check.folder` | the NC Check folder |
+| `ncOps.check.python` | its Python, if not the `.venv` its setup made |
+| `ncOps.check.voxel` | voxel size, mm (0.5; 1 for a quick look) |
+| `ncOps.check.useGpu` | use the GPU checker when PyTorch is installed (on) |
+
 ## What you get
 
 - **Operations, as bookmarks.** One entry per operation, with its time and tool. Click one to jump to it. Step
@@ -101,6 +134,8 @@ machines), with the plane's X and Y vectors, or with Euler angles.
 - **Color-coded G-code**: rapids red, cuts blue, stops highlighted, with a hover that explains each code.
 - **The toolpath in 3D**, which spins, hides rapids and points, plays the program at its predicted speed, has a
   legend, and goes to the line of any move you click.
+- **A front end for NC Check**: crashes, gouges and rapids through material, as errors on their lines and marks on
+  the toolpath.
 - **A calibration wizard** that fits the times to your machine from the run times your control shows: no numbers to
   look up.
 
