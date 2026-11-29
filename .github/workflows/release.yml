@@ -1,0 +1,37 @@
+# Push a tag like v0.1.1 (matching package.json's version) to test, package, attach nc-ops.vsix to a GitHub release,
+# and publish to the VS Code Marketplace (secret VSCE_PAT) and Open VSX (secret OVSX_PAT) when those secrets exist.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - run: npm test
+      - run: npx --yes @vscode/vsce@3.2.1 package -o nc-ops.vsix
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            && gh release upload "$GITHUB_REF_NAME" nc-ops.vsix --clobber \
+            || gh release create "$GITHUB_REF_NAME" nc-ops.vsix --title "NC Ops $GITHUB_REF_NAME" --notes-file CHANGELOG.md
+      - name: VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        if: env.VSCE_PAT != ''
+        run: npx --yes @vscode/vsce@3.2.1 publish --packagePath nc-ops.vsix
+      - name: Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        if: env.OVSX_PAT != ''
+        run: npx --yes ovsx@0.10.1 publish nc-ops.vsix -p "$OVSX_PAT"

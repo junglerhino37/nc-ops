@@ -1,0 +1,285 @@
+{
+  "name": "nc-ops",
+  "displayName": "NC Ops — CNC operations & cycle time",
+  "description": "Bookmarks for every operation in a posted CNC / G-code program, with a predicted run time per operation from a look-ahead acceleration model, shown in the editor and in a panel that follows your scroll.",
+  "version": "0.1.0",
+  "publisher": "softjaw",
+  "author": {
+    "name": "Chris Rouxel",
+    "url": "https://www.softjawdesign.com"
+  },
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1b1f24",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/junglerhino37/nc-ops#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/junglerhino37/nc-ops.git"
+  },
+  "bugs": {
+    "url": "https://github.com/junglerhino37/nc-ops/issues"
+  },
+  "keywords": [
+    "cnc",
+    "gcode",
+    "g-code",
+    "nc",
+    "cam",
+    "fusion",
+    "hurco",
+    "machining",
+    "cycle time",
+    "bookmarks"
+  ],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Only reads the open NC file. In an untrusted folder the workspace's ncOps.machineFile setting is ignored.",
+      "restrictedConfigurations": [
+        "ncOps.machineFile"
+      ]
+    }
+  },
+  "activationEvents": [
+    "onLanguage:gcode",
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "test": "node test/model.test.js && node test/smoke.js",
+    "demo": "node scripts/make-demo.js",
+    "package": "npx --yes @vscode/vsce@3.2.1 package -o nc-ops.vsix"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ncOps",
+          "title": "NC Ops",
+          "icon": "media/ops.svg"
+        }
+      ]
+    },
+    "views": {
+      "ncOps": [
+        {
+          "id": "ncOps.ops",
+          "name": "Operations",
+          "icon": "media/ops.svg"
+        },
+        {
+          "id": "ncOps.timeline",
+          "name": "Runtime here",
+          "type": "webview",
+          "icon": "media/ops.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "ncOps.toggleInline",
+        "title": "Toggle times next to operations",
+        "category": "NC Ops",
+        "icon": "$(clock)"
+      },
+      {
+        "command": "ncOps.toggleListTimes",
+        "title": "Toggle times in the operations list",
+        "category": "NC Ops",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "ncOps.toggleFollow",
+        "title": "Toggle follow scroll",
+        "category": "NC Ops",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "ncOps.refresh",
+        "title": "Reload machine numbers and recompute",
+        "category": "NC Ops",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ncOps.nextOp",
+        "title": "Next operation",
+        "category": "NC Ops",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "ncOps.prevOp",
+        "title": "Previous operation",
+        "category": "NC Ops",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "ncOps.showTimeline",
+        "title": "Show runtime panel",
+        "category": "NC Ops"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "ncOps.prevOp",
+          "when": "view == ncOps.ops",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ncOps.nextOp",
+          "when": "view == ncOps.ops",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ncOps.toggleInline",
+          "when": "view == ncOps.ops",
+          "group": "navigation@3"
+        },
+        {
+          "command": "ncOps.refresh",
+          "when": "view == ncOps.ops",
+          "group": "navigation@4"
+        },
+        {
+          "command": "ncOps.toggleListTimes",
+          "when": "view == ncOps.ops",
+          "group": "more@1"
+        },
+        {
+          "command": "ncOps.toggleFollow",
+          "when": "view == ncOps.ops",
+          "group": "more@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ncOps.nextOp",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "ncOps.prevOp",
+          "when": "editorTextFocus"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "ncOps.nextOp",
+        "key": "ctrl+alt+down",
+        "when": "editorTextFocus && editorLangId == gcode"
+      },
+      {
+        "command": "ncOps.prevOp",
+        "key": "ctrl+alt+up",
+        "when": "editorTextFocus && editorLangId == gcode"
+      }
+    ],
+    "configuration": {
+      "title": "NC Ops",
+      "properties": {
+        "ncOps.inlineTimes": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show each operation's predicted time and start runtime at the end of its header line in the editor."
+        },
+        "ncOps.showTimesInList": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show predicted times in the Operations list."
+        },
+        "ncOps.followScroll": {
+          "type": "boolean",
+          "default": true,
+          "description": "Select the operation at the top of the editor in the Operations list and the Runtime panel as you scroll."
+        },
+        "ncOps.fileExtensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".hnc",
+            ".nc",
+            ".ngc",
+            ".tap",
+            ".cnc"
+          ],
+          "description": "Files treated as NC programs (files in the gcode language always are)."
+        },
+        "ncOps.opHeaderPattern": {
+          "type": "string",
+          "default": "",
+          "description": "Regular expression that marks an operation: tested against the text inside a whole-line ( ) comment. Empty: every whole-line comment except the tool list (T1 D=…) and the machine block, which fits Fusion's posts."
+        },
+        "ncOps.machineFile": {
+          "type": "string",
+          "default": "",
+          "description": "Optional machine JSON for the time model (see the README): rapid_ipm and a motion_fit block. ~ and ${workspaceFolder} work. The file is watched, so a new fit shows up at once. Empty: the built-in numbers (a Hurco VM10Ui)."
+        },
+        "ncOps.motion.rapidIpm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Rapid rate [in/min]. Empty: machine file, else 1102."
+        },
+        "ncOps.motion.accelInS2": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Acceleration [in/s²], one value for all axes. Empty: machine file, else 45."
+        },
+        "ncOps.motion.junctionDeviationIn": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Corner tolerance (junction deviation) [in]: how fast the control takes a corner. Empty: machine file, else 0.002."
+        },
+        "ncOps.motion.toolChangeS": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Seconds per tool change (M6). Empty: machine file, else 47."
+        },
+        "ncOps.motion.zHomeS": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Seconds per M140 (Hurco: Z home + rotary reorientation between operations). Empty: machine file, else 8."
+        },
+        "ncOps.motion.programStartS": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Seconds from cycle start to the first move. Empty: machine file, else 0."
+        },
+        "ncOps.recomputeDelayMs": {
+          "type": "number",
+          "default": 800,
+          "description": "Wait this long after an edit before recomputing times."
+        }
+      }
+    }
+  }
+}
