@@ -164,7 +164,8 @@ No dependencies: plain JavaScript, and the VS Code API.
 ## Credits
 
 Made by **Chris Rouxel** at [SoftJaw Design](https://www.softjawdesign.com), a one-machinist 5-axis CNC shop in
-Houston, Texas. It came out of programming our own jobs in Autodesk Fusion for a Hurco VM10Ui. There are more free
-tools on the [SoftJaw website](https://www.softjawdesign.com/fusion-add-ins/).
+Houston, Texas. It came out of programming our own jobs in Autodesk Fusion for a Hurco VM10Ui. Its page is
+[softjawdesign.com/nc-ops](https://www.softjawdesign.com/nc-ops/), next to our other
+[free tools](https://www.softjawdesign.com/fusion-add-ins/).
 
 [MIT License](LICENSE). Not made or endorsed by Autodesk or Hurco; their names are trademarks of their owners.
