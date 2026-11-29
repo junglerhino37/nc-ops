@@ -1,8 +1,8 @@
 {
   "name": "nc-ops",
   "displayName": "NC Ops — CNC operations & cycle time",
-  "description": "Bookmarks for every operation in a posted CNC / G-code program, with a predicted run time per operation from a look-ahead acceleration model, and a 3D toolpath view: spin it, hide rapids, click a move to go to its line.",
-  "version": "0.3.0",
+  "description": "Bookmarks for every operation in a posted CNC / G-code program with a predicted run time from a look-ahead acceleration model, color-coded G-code (rapids red, cuts blue), and a 3D toolpath view: spin it, hide rapids, click a move to go to its line.",
+  "version": "0.4.0",
   "publisher": "softjaw",
   "author": {
     "name": "Chris Rouxel",
@@ -152,6 +152,12 @@
         "command": "ncOps.showToolpath",
         "title": "Show toolpath",
         "category": "NC Ops"
+      },
+      {
+        "command": "ncOps.toggleColorCode",
+        "title": "Toggle color-coded G-code",
+        "category": "NC Ops",
+        "icon": "$(symbol-color)"
       }
     ],
     "menus": {
@@ -195,6 +201,11 @@
           "command": "ncOps.openToolpath",
           "when": "view == ncOps.toolpath",
           "group": "navigation@1"
+        },
+        {
+          "command": "ncOps.toggleColorCode",
+          "when": "view == ncOps.ops",
+          "group": "more@3"
         }
       ],
       "commandPalette": [
@@ -314,8 +325,130 @@
           "type": "number",
           "default": 800,
           "description": "Wait this long after an edit before recomputing times."
+        },
+        "ncOps.colorCode": {
+          "type": "boolean",
+          "default": true,
+          "description": "Color the G-code by what each word does: rapids red, cutting moves blue (the X/Y/Z too, carried from the last G0/G1), setup codes, M codes, stops, tools, feeds and speeds. The colors are in your theme as ncOps.* (workbench.colorCustomizations)."
+        },
+        "ncOps.explainCodes": {
+          "type": "boolean",
+          "default": true,
+          "description": "Hovering a G or M code (or a word like F or S) says what it does."
         }
       }
-    }
+    },
+    "colors": [
+      {
+        "id": "ncOps.rapid",
+        "description": "NC Ops: rapid moves (G0) and their X/Y/Z.",
+        "defaults": {
+          "dark": "#F0686B",
+          "light": "#C72E2E",
+          "highContrast": "#FF7B7B",
+          "highContrastLight": "#C72E2E"
+        }
+      },
+      {
+        "id": "ncOps.cutting",
+        "description": "NC Ops: cutting moves (G1, G2, G3, canned cycles) and their X/Y/Z.",
+        "defaults": {
+          "dark": "#5AA9F0",
+          "light": "#1F6FC5",
+          "highContrast": "#7CC0FF",
+          "highContrastLight": "#1F6FC5"
+        }
+      },
+      {
+        "id": "ncOps.setupCode",
+        "description": "NC Ops: other G codes (units, planes, offsets, compensation) and their words.",
+        "defaults": {
+          "dark": "#4EC9B0",
+          "light": "#16825D",
+          "highContrast": "#4EC9B0",
+          "highContrastLight": "#16825D"
+        }
+      },
+      {
+        "id": "ncOps.mCode",
+        "description": "NC Ops: M codes (spindle, coolant, machine functions).",
+        "defaults": {
+          "dark": "#C586C0",
+          "light": "#A635A0",
+          "highContrast": "#C586C0",
+          "highContrastLight": "#A635A0"
+        }
+      },
+      {
+        "id": "ncOps.stop",
+        "description": "NC Ops: stops and program end (M0, M1, M2, M30).",
+        "defaults": {
+          "dark": "#FFA657",
+          "light": "#B35900",
+          "highContrast": "#FFA657",
+          "highContrastLight": "#B35900"
+        }
+      },
+      {
+        "id": "ncOps.stopBackground",
+        "description": "NC Ops: background behind stops.",
+        "defaults": {
+          "dark": "#FFA65733",
+          "light": "#FFA65740",
+          "highContrast": "#00000000",
+          "highContrastLight": "#FFA65740"
+        }
+      },
+      {
+        "id": "ncOps.tool",
+        "description": "NC Ops: tool numbers (T) and tool changes (M6).",
+        "defaults": {
+          "dark": "#E5C07B",
+          "light": "#8A6100",
+          "highContrast": "#FFD580",
+          "highContrastLight": "#8A6100"
+        }
+      },
+      {
+        "id": "ncOps.feed",
+        "description": "NC Ops: feed rates (F).",
+        "defaults": {
+          "dark": "#98C379",
+          "light": "#3F7F3F",
+          "highContrast": "#98C379",
+          "highContrastLight": "#3F7F3F"
+        }
+      },
+      {
+        "id": "ncOps.speed",
+        "description": "NC Ops: spindle speeds (S).",
+        "defaults": {
+          "dark": "#B8A1E3",
+          "light": "#6B4FBB",
+          "highContrast": "#B8A1E3",
+          "highContrastLight": "#6B4FBB"
+        }
+      },
+      {
+        "id": "ncOps.blockNumber",
+        "description": "NC Ops: block numbers (N) and program numbers (O).",
+        "defaults": {
+          "dark": "#6E7681",
+          "light": "#9AA0A6",
+          "highContrast": "#6E7681",
+          "highContrastLight": "#9AA0A6"
+        }
+      },
+      {
+        "id": "ncOps.comment",
+        "description": "NC Ops: comments.",
+        "defaults": {
+          "dark": "#6A9955",
+          "light": "#5F7F4F",
+          "highContrast": "#6A9955",
+          "highContrastLight": "#5F7F4F"
+        }
+      }
+    ]
   }
 }

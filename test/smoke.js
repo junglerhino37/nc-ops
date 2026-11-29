@@ -8,10 +8,11 @@ const path = require("path");
 const file = process.argv[2] || path.join(__dirname, "..", "examples", "demo.nc");
 const text = fs.readFileSync(file, "utf8");
 const lines = text.split(/\r?\n/);
-const settings = { inlineTimes: true, showTimesInList: true, followScroll: true, fileExtensions: [".hnc"], machineFile: "", recomputeDelayMs: 10 };
+const settings = { colorCode: true, explainCodes: true, inlineTimes: true, showTimesInList: true, followScroll: true, fileExtensions: [".hnc"], machineFile: "", recomputeDelayMs: 10 };
 const handlers = {};
 const on = (name) => (fn) => { (handlers[name] = handlers[name] || []).push(fn); return { dispose() {} }; };
-const posted = [], decos = [], revealed = [];
+const posted = [], decos = [], revealed = [], colors = {};
+let hover = null;
 class Emitter { constructor() { this.l = []; this.event = (f) => this.l.push(f); } fire(x) { this.l.forEach((f) => f(x)); } }
 class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
 let webviewProvider, treeProvider;
@@ -21,16 +22,18 @@ const mkWebview = () => { const w = { got: [], options: {}, cspSource: "vscode-r
 const doc = { uri: { toString: () => "file:///" + file, fsPath: file, scheme: "file" }, fileName: file, languageId: "gcode", version: 1,
   getText: () => text, lineCount: lines.length, lineAt: (i) => ({ text: lines[i] }) };
 const editor = { document: doc, visibleRanges: [new Range(0, 0, 40, 0)], selection: { active: { line: 0 } },
-  setDecorations: (t, o) => decos.push(o), viewColumn: 1 };
+  setDecorations: (t, o) => { if (t.o.gutterIconPath) decos.push(o); else colors[t.key] = o; }, viewColumn: 1 };
 const treeView = { visible: true, message: "", reveal: (el) => { revealed.push(el.name); return Promise.resolve(); }, dispose() {} };
 const commands = {};
 const vscode = {
   EventEmitter: Emitter, Range, Position: class { constructor(l, c) { this.line = l; this.character = c; } },
   Selection: class {}, ThemeIcon: class { constructor(id) { this.id = id; } }, ThemeColor: class { constructor(id) { this.id = id; } },
-  MarkdownString: class { constructor() { this.value = ""; } appendMarkdown(s) { this.value += s; } },
+  MarkdownString: class { constructor(v) { this.value = v || ""; } appendMarkdown(s) { this.value += s; } },
   TreeItem: class { constructor(label) { this.label = label; } }, TreeItemCollapsibleState: { None: 0 },
   OverviewRulerLane: { Left: 1 }, StatusBarAlignment: { Right: 2 }, ConfigurationTarget: { Global: 1 },
   TextEditorRevealType: { AtTop: 3 }, ViewColumn: { Beside: -2 }, RelativePattern: class {}, Uri: { file: (p) => ({ fsPath: p }) },
+  Hover: class { constructor(md) { this.md = md; } },
+  languages: { registerHoverProvider: (sel, p) => { hover = p; return { dispose() {} }; } },
   workspace: {
     getConfiguration: () => ({ get: (k) => settings[k] ?? null, update: (k, v) => { settings[k] = v; handlers.cfg.forEach((f) => f({ affectsConfiguration: (s) => s === "ncOps" || ("ncOps." + k).startsWith(s) })); return Promise.resolve(); } }),
     workspaceFolders: [], createFileSystemWatcher: () => ({ onDidChange() {}, onDidCreate() {}, dispose() {} }),
@@ -38,7 +41,7 @@ const vscode = {
   },
   window: {
     activeTextEditor: editor, visibleTextEditors: [editor],
-    createTextEditorDecorationType: () => ({ dispose() {} }),
+    createTextEditorDecorationType: (o) => ({ o, key: (o.color ? o.color.id : "") + (o.fontWeight ? "Bold" : ""), dispose() {} }),
     createTreeView: (id, o) => { treeProvider = o.treeDataProvider; return treeView; },
     createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
     registerWebviewViewProvider: (id, p) => { providers[id] = p; if (id === "ncOps.timeline") webviewProvider = p; return { dispose() {} }; },
@@ -113,5 +116,21 @@ async function scrollTo(line) {
   panels[0].w.send({ type: "ready" });
   if (!panels[0].w.got.some((m) => m.type === "program")) throw new Error("the large view has no program");
   console.log("toolpath view: " + prog.n + " moves, follows the cursor, click goes to the line, opens large");
+  // color-coded G-code: the rapid on N6 is red, the cut on N9 blue, comments, tools; hovers explain codes
+  editor.visibleRanges = [new Range(0, 0, 40, 0)];
+  await commands["ncOps.refresh"]();
+  const at = (key, line) => (colors[key] || []).filter((r) => r.start.line === line).map((r) => lines[line].slice(r.start.character, r.end.character));
+  const l6 = lines.findIndex((x) => x.startsWith("N6 ")), l9 = lines.findIndex((x) => x.startsWith("N9 ")), l7 = lines.findIndex((x) => x.startsWith("N7 "));
+  if (at("ncOps.rapidBold", l6).join() !== "G0" || at("ncOps.rapid", l6).join(" ") !== "X-1.2 Y0. Z1.") throw new Error("rapid colors: " + at("ncOps.rapid", l6));
+  if (at("ncOps.rapid", l7).join() !== "Z0.1") throw new Error("modal rapid");
+  if (at("ncOps.cutting", l9).join(" ") !== "X7.2 Y0.") throw new Error("cut colors: " + at("ncOps.cutting", l9));
+  if (!at("ncOps.toolBold", lines.findIndex((x) => / T1 M6/.test(x))).length) throw new Error("tool colors");
+  const h = hover.provideHover(doc, { line: l7, character: 4 });
+  if (!h || !/rapid/.test(h.md.value)) throw new Error("hover: " + JSON.stringify(h) + " line " + JSON.stringify(lines[l7]));
+  const shown = "N6 rapid " + at("ncOps.rapid", l6).join(" ") + ", N9 cut " + at("ncOps.cutting", l9).join(" ");
+  settings.colorCode = false; await commands["ncOps.refresh"]();
+  if ((colors["ncOps.rapid"] || []).length) throw new Error("colors stay on when turned off");
+  settings.colorCode = true;
+  console.log("color-coded: " + shown + "; hover: " + h.md.value.slice(0, 40));
   console.log("smoke ok");
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -6,6 +6,7 @@ const path = require("path");
 const model = require("./model.js");
 const calibrate = require("./calibrate.js");
 const { Viewer } = require("./viewer.js");
+const hl = require("./highlight.js");
 
 const cache = new Map(); // uri -> {version, result}
 let machine = { params: {}, source: "built-in defaults", file: null };
@@ -260,7 +261,71 @@ function decorate(editor) {
     };
   });
   editor.setDecorations(headerDeco, opts);
+  colorize(editor);
 }
+
+// ---------- color-coded G-code ----------
+
+const CLASSES = {
+  rapid: "ncOps.rapid", cut: "ncOps.cutting", setup: "ncOps.setupCode", mcode: "ncOps.mCode", stop: "ncOps.stop",
+  tool: "ncOps.tool", feed: "ncOps.feed", speed: "ncOps.speed", block: "ncOps.blockNumber", comment: "ncOps.comment",
+};
+let colorDecos = null;
+function makeColorDecos() {
+  if (colorDecos) for (const d of Object.values(colorDecos)) d.dispose();
+  colorDecos = {};
+  for (const [cls, color] of Object.entries(CLASSES)) {
+    for (const bold of [false, true]) {
+      const o = { color: new vscode.ThemeColor(color) };
+      if (bold) o.fontWeight = "bold";
+      if (cls === "comment") o.fontStyle = "italic";
+      if (cls === "stop") { o.backgroundColor = new vscode.ThemeColor("ncOps.stopBackground"); o.borderRadius = "2px"; }
+      colorDecos[cls + (bold ? "Bold" : "")] = vscode.window.createTextEditorDecorationType(o);
+    }
+  }
+}
+
+const modeCache = new Map(); // uri -> {version, modes, units}
+function modesOf(doc) {
+  const key = doc.uri.toString();
+  const hit = modeCache.get(key);
+  if (hit && hit.version === doc.version) return hit;
+  const text = doc.getText();
+  const lines = text.split(/\r?\n/);
+  const u = /\bG\s*(20|21)\b/.exec(text.replace(/\([^)]*\)/g, ""));
+  const v = { version: doc.version, modes: hl.scanModes(lines), units: u && u[1] === "21" ? "mm" : "in" };
+  modeCache.set(key, v);
+  return v;
+}
+
+const COLOR_MARGIN = 200; // lines above and below the view, so a scroll doesn't show uncolored lines
+function colorize(editor) {
+  if (!colorDecos) return;
+  const doc = editor.document;
+  const by = {};
+  for (const k of Object.keys(colorDecos)) by[k] = [];
+  if (cfg().get("colorCode") && isNc(doc)) {
+    const { modes } = modesOf(doc);
+    const vr = editor.visibleRanges && editor.visibleRanges.length ? editor.visibleRanges : [new vscode.Range(0, 0, 100, 0)];
+    let lo = Infinity, hi = -1;
+    for (const r of vr) { lo = Math.min(lo, r.start.line); hi = Math.max(hi, r.end.line); }
+    lo = Math.max(0, lo - COLOR_MARGIN); hi = Math.min(doc.lineCount - 1, hi + COLOR_MARGIN);
+    for (let i = lo; i <= hi; i++) {
+      const text = doc.lineAt(i).text;
+      for (const p of hl.classify(text, modes[i])) by[p.cls].push(new vscode.Range(i, p.start, i, p.end));
+    }
+  }
+  for (const [k, d] of Object.entries(colorDecos)) editor.setDecorations(d, by[k]);
+}
+
+const hoverProvider = {
+  provideHover(doc, pos) {
+    if (!isNc(doc) || !cfg().get("explainCodes")) return undefined;
+    const { modes, units } = modesOf(doc);
+    const md = hl.explain(doc.lineAt(pos.line).text, pos.character, modes[pos.line], units);
+    return md ? new vscode.Hover(new vscode.MarkdownString(md)) : undefined;
+  },
+};
 
 // ---------- wiring ----------
 
@@ -341,12 +406,14 @@ function refreshAll() {
 function activate(ctx) {
   loadMachine();
   makeDecos(ctx);
+  makeColorDecos();
   tree = new OpsTree();
   treeView = vscode.window.createTreeView("ncOps.ops", { treeDataProvider: tree, showCollapseAll: false });
   timeline = new TimelineView(ctx);
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.command = "ncOps.toggleInline";
-  ctx.subscriptions.push(treeView, status, { dispose: () => { headerDeco && headerDeco.dispose(); machineWatcher && machineWatcher.dispose(); } });
+  ctx.subscriptions.push(treeView, status, { dispose: () => { headerDeco && headerDeco.dispose(); machineWatcher && machineWatcher.dispose(); for (const d of Object.values(colorDecos || {})) d.dispose(); } });
+  ctx.subscriptions.push(vscode.languages.registerHoverProvider([{ scheme: "file" }, { scheme: "untitled" }], hoverProvider));
   ctx.subscriptions.push(vscode.window.registerWebviewViewProvider("ncOps.timeline", timeline, { webviewOptions: { retainContextWhenHidden: true } }));
   viewer = new Viewer(ctx, {
     doc: () => { const ed = ncEditor(); if (ed) return ed.document; return tree.doc && !tree.doc.isClosed ? tree.doc : null; },
@@ -384,6 +451,7 @@ function activate(ctx) {
     vscode.commands.registerCommand("ncOps.toggleInline", () => flip("inlineTimes")),
     vscode.commands.registerCommand("ncOps.toggleListTimes", () => flip("showTimesInList")),
     vscode.commands.registerCommand("ncOps.toggleFollow", () => flip("followScroll")),
+    vscode.commands.registerCommand("ncOps.toggleColorCode", () => flip("colorCode")),
     vscode.commands.registerCommand("ncOps.refresh", () => { loadMachine(); cache.clear(); refreshAll(); }),
     vscode.commands.registerCommand("ncOps.openToolpath", () => viewer.open()),
     vscode.commands.registerCommand("ncOps.showToolpath", () => vscode.commands.executeCommand("ncOps.toolpath.focus")),
@@ -394,12 +462,13 @@ function activate(ctx) {
     })),
   );
 
-  let scrollTimer = null, editTimer = null, selTimer = null;
+  let scrollTimer = null, editTimer = null, selTimer = null, colorTimer = null;
   ctx.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((e) => { if (e && isNc(e.document)) decorate(e); lastCurrent = -2; update(true); }),
     vscode.window.onDidChangeVisibleTextEditors((eds) => { for (const e of eds) if (isNc(e.document)) decorate(e); update(); }),
     vscode.window.onDidChangeTextEditorVisibleRanges((ev) => {
       if (!isNc(ev.textEditor.document)) return;
+      if (!colorTimer) colorTimer = setTimeout(() => { colorTimer = null; colorize(ev.textEditor); }, 60);
       if (scrollTimer) return;
       scrollTimer = setTimeout(() => { scrollTimer = null; update(); }, 40);
     }),
@@ -416,7 +485,7 @@ function activate(ctx) {
         update(true);
       }, cfg().get("recomputeDelayMs"));
     }),
-    vscode.workspace.onDidCloseTextDocument((d) => cache.delete(d.uri.toString())),
+    vscode.workspace.onDidCloseTextDocument((d) => { cache.delete(d.uri.toString()); modeCache.delete(d.uri.toString()); }),
     vscode.workspace.onDidChangeConfiguration((ev) => {
       if (!ev.affectsConfiguration("ncOps")) return;
       if (ev.affectsConfiguration("ncOps.motion") || ev.affectsConfiguration("ncOps.machineFile")) loadMachine();

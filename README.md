@@ -1,6 +1,7 @@
 # NC Ops for VS Code
 
-**Bookmarks for every operation in a posted CNC program, each with a predicted run time, and the toolpath in 3D.**
+**Bookmarks for every operation in a posted CNC program, each with a predicted run time, color-coded G-code, and the
+toolpath in 3D.**
 
 Open a posted G-code file (`.nc`, `.hnc`, `.tap`, `.ngc`, …) and NC Ops lists its operations in a side panel, like
 bookmarks. Next to each one is how long it will take on the machine. The times come from a look-ahead motion model,
@@ -25,6 +26,28 @@ switches op, the list moves its highlight, and the predicted runtime climbs.
 on each operation's line.
 
 ![Turning the inline operation times off and on](images/toggle.gif)
+
+## Color-coded G-code
+
+Every word is colored by what it does, so you can read a program at a glance. **Rapids are red and cutting moves
+blue**, the same as in the toolpath view. That holds for the X, Y and Z of a line with no G word too, because the
+color follows the motion mode carried over from the last G0/G1/G2/G3, the way the control reads it. Stops (`M0`,
+`M1`, `M30`) stand out on an orange highlight, and a tool change is bold yellow.
+
+![Color-coded G-code: rapids red, cuts blue, setup codes teal, M codes purple, stops orange, tools yellow](images/colors.png)
+
+**Hover any code to see what it does:** `G43`, `M8`, `G68.2`, `F120.`, or `Z0.1` ("Z position, on a rapid (G0)").
+
+Turn the colors off with **`ncOps.colorCode`** (or *Toggle color-coded G-code* in the Operations panel's … menu),
+and the hovers with **`ncOps.explainCodes`**. To change a color, set it in your settings:
+
+```json
+"workbench.colorCustomizations": { "ncOps.rapid": "#ff5555", "ncOps.cutting": "#44aaff" }
+```
+
+The colors: `ncOps.rapid`, `ncOps.cutting`, `ncOps.setupCode`, `ncOps.mCode`, `ncOps.stop` (and
+`ncOps.stopBackground`), `ncOps.tool`, `ncOps.feed`, `ncOps.speed`, `ncOps.blockNumber` and `ncOps.comment`. Each has
+dark, light and high-contrast defaults.
 
 ## The toolpath
 
@@ -62,6 +85,7 @@ machines), with the plane's X and Y vectors, or with Euler angles.
   also shows which operation you're in, how far through it you are, and the time left. The op list scrolls along
   with you.
 - **Bookmark marks** in the gutter and the scrollbar, so op boundaries are easy to see in a 300,000-line file.
+- **Color-coded G-code**: rapids red, cuts blue, stops highlighted, with a hover that explains each code.
 - **The toolpath in 3D**, which spins, hides rapids and points, plays the program back up to your line, and goes to
   the line of any move you click.
 - **A calibration wizard** that fits the times to your machine from the run times your control shows: no numbers to

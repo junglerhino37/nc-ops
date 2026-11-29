@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (2026-11-29)
+
+- **Color-coded G-code.** Rapids are red and cutting moves blue, the same colors as the toolpath view. That includes
+  the X, Y and Z of a line with no G word, colored by the motion mode carried over from the last G0/G1/G2/G3. Setup G
+  codes are teal, M codes purple, stops and program end orange on a highlight, tools and M6 yellow, feeds green, speeds
+  lavender, block numbers grey, comments green. Turn it off with `ncOps.colorCode`, or from the Operations panel's
+  … menu. Each color can be changed in your theme (`workbench.colorCustomizations`, `ncOps.rapid` and so on).
+- **Hover a code to see what it does:** G and M codes, plus F, S, T and the axis words ("Z0.1: Z position, on a
+  rapid"). Turn it off with `ncOps.explainCodes`.
+
 ## 0.3.0 (2026-11-29)
 
 - **Toolpath view:** the program in 3D, in the NC Ops sidebar or larger in an editor tab (**Open large**, then
