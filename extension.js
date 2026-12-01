@@ -190,7 +190,12 @@ function html(webview) {
   .row { display: flex; gap: 6px; align-items: baseline; }
   .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .t { font-variant-numeric: tabular-nums; }
-  .mini { height: 3px; margin-top: 3px; background: var(--vscode-progressBar-background); opacity: .55; border-radius: 2px; }
+  .track { position: relative; margin-top: 3px; }
+  .mini { height: 3px; background: var(--vscode-progressBar-background); opacity: .55; border-radius: 2px; }
+  /* where the highlighted line is in this op: slides along the op's bar */
+  .pos { display: none; position: absolute; top: -3px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px;
+         background: var(--vscode-charts-red, #f14c4c); pointer-events: none; }
+  li.cur .pos { display: block; }
   .foot { margin-top: 10px; }
   .fit { margin-top: 8px; } .fit a { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: none; }
   .empty { padding: 12px 0; }
@@ -252,7 +257,7 @@ function html(webview) {
         + '<ul id="ops">' + s.ops.map((o, i) => '<li data-line="' + o.line + '" id="op' + i + '" title="' + esc(o.name) + '">'
         + '<div class="row"><span class="n">' + esc(o.name) + '</span><span class="t">' + esc(o.dur) + '</span></div>'
         + '<div class="row muted small"><span class="n">' + esc(o.tool) + '</span><span class="t">@ ' + esc(o.startHms) + '</span></div>'
-        + '<div class="mini" style="width:' + (100 * o.seconds / max).toFixed(1) + '%"></div></li>').join('') + '</ul>'
+        + '<div class="track" style="width:' + (100 * o.seconds / max).toFixed(1) + '%"><div class="mini"></div><b class="pos" id="ps' + i + '"></b></div></li>').join('') + '</ul>'
         + '<div class="foot muted small" id="ft"></div>'
         + '<div class="fit small"><a id="fitLink">Times off on your machine? Fit them to it</a></div>';
       document.getElementById('fitLink').addEventListener('click', () => vscode.postMessage({type: 'calibrate'}));
@@ -263,7 +268,10 @@ function html(webview) {
       + (s.atCursor ? 'the highlighted line' : 'the top of the view');
     const cur = s.current >= 0 ? s.ops[s.current] : null;
     document.getElementById('on').textContent = cur ? cur.name : 'Program start';
-    document.getElementById('pb').style.width = (cur ? 100 * s.intoOp / Math.max(1, cur.seconds) : 0).toFixed(1) + '%';
+    const frac = cur ? Math.min(1, Math.max(0, s.intoOp / Math.max(1, cur.seconds))) : 0;
+    document.getElementById('pb').style.width = (100 * frac).toFixed(1) + '%';
+    const ps = cur ? document.getElementById('ps' + s.current) : null;
+    if (ps) ps.style.left = (100 * frac).toFixed(1) + '%';
     document.getElementById('od').textContent = cur
       ? s.intoDur + ' into ' + cur.dur + '  ·  ' + s.leftDur + ' left in op'
       : '';

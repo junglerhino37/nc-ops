@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 (2026-11-30)
+
+- **A red line on the op you are in** slides along that op's bar in the runtime panel's list as the highlighted line
+  moves through it, so you can see how far into each op you are at a glance.
+- The panel's footer shows SoftJaw G Code Editor 0.7.1.
+
 ## 0.7.0 (2026-11-30)
 
 - **Renamed to SoftJaw G Code Editor** (it was NC Ops), with a new icon: a twist drill on the toolpath it cut. The
