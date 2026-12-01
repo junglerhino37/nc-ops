@@ -84,7 +84,7 @@ function opHeaderRegex() {
   const s = (cfg().get("opHeaderPattern") || "").trim();
   if (!s) return null;
   try { return new RegExp(s); } catch (e) {
-    if (!headerWarned) { headerWarned = true; vscode.window.showWarningMessage(`NC Ops: ncOps.opHeaderPattern is not a valid regular expression (${e.message}); using the default rule.`); }
+    if (!headerWarned) { headerWarned = true; vscode.window.showWarningMessage(`SoftJaw G Code Editor: ncOps.opHeaderPattern is not a valid regular expression (${e.message}); using the default rule.`); }
     return null;
   }
 }
@@ -148,6 +148,14 @@ class TimelineView {
     view.webview.html = html(view.webview);
     view.webview.onDidReceiveMessage((m) => {
       if (m.type === "goto") vscode.commands.executeCommand("ncOps.goto", m.line);
+      if (m.type === "gotoText") {
+        const ed = ncEditor();
+        const doc = ed ? ed.document : tree.doc;
+        if (!doc || doc.isClosed) return;
+        const i = findLine(doc, m.text, ed ? ed.selection.active.line : -1);
+        if (i < 0) view.webview.postMessage({ type: "gotoMiss", text: m.text });
+        else vscode.commands.executeCommand("ncOps.goto", i);
+      }
       if (m.type === "ready") { this.last = null; update(true); }
       if (m.type === "calibrate") vscode.commands.executeCommand("ncOps.calibrate");
     });
@@ -186,23 +194,61 @@ function html(webview) {
   .foot { margin-top: 10px; }
   .fit { margin-top: 8px; } .fit a { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: none; }
   .empty { padding: 12px 0; }
+  .ends { margin-top: 3px; font-size: 1.15em; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .goto { display: flex; gap: 4px; padding-top: 8px; }
+  .goto input { flex: 1; min-width: 0; font: inherit; padding: 3px 6px; color: var(--vscode-input-foreground);
+                background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; }
+  .goto input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .goto input.miss { border-color: var(--vscode-inputValidation-errorBorder, #f14c4c); }
+  .goto button { font: inherit; padding: 3px 10px; cursor: pointer; border: none; border-radius: 2px;
+                 color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+  .goto button:hover { background: var(--vscode-button-hoverBackground); }
+  #gomsg { min-height: 0; }
 </style></head><body>
+<div class="goto" id="gotoBox" hidden><input id="go" type="text" placeholder="Go to line (54938) or N number (N54927)"
+  title="A line of the file, or an N number (N…): Enter jumps there" spellcheck="false"><button id="goBtn">Go</button></div>
+<div class="muted small" id="gomsg"></div>
 <div id="root" class="empty muted">Open a posted NC program (.hnc, .nc …) to see its operations.</div>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   const root = document.getElementById('root');
   let lastKey = '';
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  // "ends at": now + the predicted time still to run from the highlighted line, redrawn every second
+  const two = (n) => String(n).padStart(2, '0');
+  const dur = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+                        return h ? h + ':' + two(m) + ':' + two(x) : m + ':' + two(x); };
+  const endsAt = (leftS) => {
+    const now = new Date(), t = new Date(now.getTime() + leftS * 1000);
+    const txt = t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const days = Math.round((new Date(t).setHours(0,0,0,0) - new Date(now).setHours(0,0,0,0)) / 864e5);
+    return days === 0 ? txt : days === 1 ? txt + ' tomorrow' : txt + ' in ' + days + ' days';
+  };
+  let left = null;
+  function tick() {
+    if (!left) return;
+    const pe = document.getElementById('pe'), oe = document.getElementById('oe');
+    if (pe) pe.textContent = 'Program ends at ' + endsAt(left.program) + '  ·  ' + dur(left.program) + ' to go';
+    if (oe) oe.textContent = left.op != null ? '  ·  op ends at ' + endsAt(left.op) : '';
+  }
+  setInterval(tick, 1000);
+  const go = document.getElementById('go'), gomsg = document.getElementById('gomsg');
+  const send = () => { const t = go.value.trim(); if (t) vscode.postMessage({type: 'gotoText', text: t}); };
+  go.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); go.classList.remove('miss'); gomsg.textContent = ''; });
+  document.getElementById('goBtn').addEventListener('click', send);
   window.addEventListener('message', (ev) => {
     const s = ev.data;
-    if (!s || !s.ops) { root.className = 'empty muted'; root.textContent = 'Open a posted NC program (.hnc, .nc …) to see its operations.'; lastKey=''; return; }
+    if (s && s.type === 'gotoMiss') { go.classList.add('miss'); gomsg.textContent = 'No line ' + s.text + ' in this file'; return; }
+    if (!s || !s.ops) { document.getElementById('gotoBox').hidden = true; left = null; root.className = 'empty muted'; root.textContent = 'Open a posted NC program (.hnc, .nc …) to see its operations.'; lastKey=''; return; }
+    document.getElementById('gotoBox').hidden = false;
     root.className = '';
     const key = s.file + '|' + s.version;
     if (key !== lastKey) {   // rebuild the list only when the program changes
       lastKey = key;
       const max = Math.max(1, ...s.ops.map(o => o.seconds));
       root.innerHTML = '<div class="here"><div class="rt" id="rt"></div><div class="muted small" id="blk"></div>'
-        + '<div class="opname" id="on"></div><div class="bar"><i id="pb"></i></div><div class="muted small" id="od"></div></div>'
+        + '<div class="ends" id="pe"></div>'
+        + '<div class="opname" id="on"></div><div class="bar"><i id="pb"></i></div><div class="muted small"><span id="od"></span><span id="oe"></span></div></div>'
         + '<ul id="ops">' + s.ops.map((o, i) => '<li data-line="' + o.line + '" id="op' + i + '" title="' + esc(o.name) + '">'
         + '<div class="row"><span class="n">' + esc(o.name) + '</span><span class="t">' + esc(o.dur) + '</span></div>'
         + '<div class="row muted small"><span class="n">' + esc(o.tool) + '</span><span class="t">@ ' + esc(o.startHms) + '</span></div>'
@@ -213,14 +259,17 @@ function html(webview) {
       document.querySelectorAll('li').forEach(li => li.addEventListener('click', () => vscode.postMessage({type: 'goto', line: +li.dataset.line})));
     }
     document.getElementById('rt').textContent = s.hereHms;
-    document.getElementById('blk').textContent = (s.block ? s.block + '  ·  ' : '') + 'line ' + s.line + '  ·  predicted runtime at the top of the view';
+    document.getElementById('blk').textContent = (s.block ? s.block + '  ·  ' : '') + 'line ' + s.line + '  ·  predicted runtime at '
+      + (s.atCursor ? 'the highlighted line' : 'the top of the view');
     const cur = s.current >= 0 ? s.ops[s.current] : null;
     document.getElementById('on').textContent = cur ? cur.name : 'Program start';
     document.getElementById('pb').style.width = (cur ? 100 * s.intoOp / Math.max(1, cur.seconds) : 0).toFixed(1) + '%';
     document.getElementById('od').textContent = cur
-      ? s.intoDur + ' into ' + cur.dur + '  ·  ' + s.leftDur + ' left in op  ·  ends ' + cur.endHms
+      ? s.intoDur + ' into ' + cur.dur + '  ·  ' + s.leftDur + ' left in op'
       : '';
-    document.getElementById('ft').textContent = 'Program ' + s.totalDur + '  ·  ' + s.ops.length + ' ops  ·  ' + s.toolChanges + ' tool changes  ·  ' + s.zHomes + ' Z homes. Model: ' + s.model;
+    left = { program: s.leftProgramS, op: cur ? s.leftOpS : null };
+    tick();
+    document.getElementById('ft').textContent = 'Program ' + s.totalDur + '  ·  ' + s.ops.length + ' ops  ·  ' + s.toolChanges + ' tool changes  ·  ' + s.zHomes + ' Z homes. Model: ' + s.model + (s.ext ? '  ·  SoftJaw G Code Editor ' + s.ext : '');
     document.querySelectorAll('li').forEach((li, i) => { li.classList.toggle('cur', i === s.current); li.classList.toggle('done', i < s.current); });
     if (cur && s.follow) { const el = document.getElementById('op' + s.current); if (el) el.scrollIntoView({block: 'nearest'}); }
   });
@@ -383,7 +432,7 @@ async function runCheck() {
   let folder = nccheck.expand(cfg().get("check.folder"), wsFolder());
   if (!nccheck.isNcCheckFolder(folder)) {
     const pick = await vscode.window.showInformationMessage(
-      "NC Ops sends the program to NC Check, a free checker that replays it against a voxel model of the stock: crashes, gouges, rapids through material, vise contact and air cutting. Where is NC Check?",
+      "SoftJaw G Code Editor sends the program to NC Check, a free checker that replays it against a voxel model of the stock: crashes, gouges, rapids through material, vise contact and air cutting. Where is NC Check?",
       "Choose its folder…", "Get NC Check");
     if (pick === "Get NC Check") { vscode.env.openExternal(vscode.Uri.parse(nccheck.RELEASES)); return; }
     if (pick !== "Choose its folder…") return;
@@ -514,7 +563,8 @@ function update(force) {
     treeView.message = `${path.basename(doc.fileName)}  ·  ${model.dur(r.total)} predicted  ·  ${r.ops.length} ops` +
       (ck ? `  ·  NC Check: ${ck.total ? `${ck.total} problem${ck.total === 1 ? "" : "s"}` : "clean"}${ck.stale ? " (older than the file)" : ""}` : "");
   }
-  const line = topLine(editor, r);
+  const line = viewLine(editor, r);
+  const atCursor = line === editor.selection.active.line;
   const cur = model.opAt(r, line);
   const here = r.lineStart[Math.min(line, r.nLines)];
   const text = doc.lineAt(Math.min(line, doc.lineCount - 1)).text;
@@ -523,24 +573,62 @@ function update(force) {
   const p = r.params;
   timeline.post({
     file: doc.uri.toString(), version: doc.version, line: line + 1, block: bm ? "N" + bm[1] : "",
-    hereHms: model.hms(here), current: cur, follow: cfg().get("followScroll"),
+    hereHms: model.hms(here), current: cur, follow: cfg().get("followScroll"), atCursor,
     intoOp: op ? here - op.start : 0, intoDur: op ? model.dur(here - op.start) : "",
     leftDur: op ? model.dur(op.start + op.seconds - here) : "",
+    // seconds still to run from this line: the panel adds them to the clock, every second, for "ends at"
+    leftOpS: op ? Math.max(0, op.start + op.seconds - here) : 0, leftProgramS: Math.max(0, r.total - here),
     totalDur: model.dur(r.total), toolChanges: r.toolChanges, zHomes: r.zHomes,
+    ext: extCtx && extCtx.extension ? extCtx.extension.packageJSON.version : "",
     model: `accel ${p.accelInS2} in/s², rapid ${p.rapidIpm} ipm, corner ${p.junctionDeviationIn} in, M6 ${p.toolChangeS} s, M140 ${p.zHomeS} s${p.programStartS ? `, start ${p.programStartS} s` : ""} (${machine.source})`,
     ops: r.ops.map((o) => ({
       name: o.name, line: o.line, seconds: o.seconds, dur: model.dur(o.seconds), startHms: model.hms(o.start),
       endHms: model.hms(o.start + o.seconds), tool: o.tool ? `T${o.tool}${o.toolDesc ? " " + o.toolDesc : ""}` : "",
     })),
   });
-  status.text = `$(clock) ${model.dur(r.total)}` + (op ? `  ·  ${cur + 1}/${r.ops.length} ${model.dur(op.seconds)}` : "");
-  status.tooltip = `NC Ops: predicted runtime ${model.hms(r.total)}. Here: ${model.hms(here)}. Click to turn the inline times ${cfg().get("inlineTimes") ? "off" : "on"}.`;
+  statusLeft = { total: r.total, left: Math.max(0, r.total - here), cur, nOps: r.ops.length, op };
+  showStatus();
   status.show();
   if (cfg().get("followScroll") && treeView.visible && op && cur !== lastCurrent) {
     treeView.reveal(op, { select: true, focus: false }).then(undefined, () => {});
   }
   lastCurrent = cur;
   viewer.push(force);
+}
+
+// The clock time a run started now at `line` finishes: now + the predicted time still to run.
+function endsAt(leftS, now = new Date()) {
+  const t = new Date(now.getTime() + leftS * 1000);
+  const s = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const days = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
+  return days === 0 ? s : days === 1 ? s + " tomorrow" : s + " in " + days + " days";
+}
+
+let statusLeft = null;
+function showStatus() {
+  const s = statusLeft;
+  if (!s) return;
+  status.text = `$(clock) ${model.dur(s.total)}` + (s.op ? `  ·  ${s.cur + 1}/${s.nOps} ${model.dur(s.op.seconds)}` : "") +
+    `  ·  ends ${endsAt(s.left)}`;
+  status.tooltip = `SoftJaw G Code Editor: predicted runtime ${model.hms(s.total)}. From the highlighted line, ${model.dur(s.left)} to go: ` +
+    `the program ends at ${endsAt(s.left)} if that line runs now. Click to turn the inline times ${cfg().get("inlineTimes") ? "off" : "on"}.`;
+}
+
+// The go-to box: "54938" is a line of the file, "N54927" an N number (the next one after the cursor, then from the top).
+function findLine(doc, text, from) {
+  const t = String(text || "").trim();
+  let m = /^(\d+)$/.exec(t);
+  if (m) {
+    const n = +m[1];
+    return n >= 1 && n <= doc.lineCount ? n - 1 : -1;
+  }
+  m = /^[Nn]\s*(\d+)$/.exec(t);
+  if (!m) return -1;
+  const re = new RegExp("^\\s*N0*" + (+m[1]) + "(?!\\d)", "i");
+  for (const range of [[from + 1, doc.lineCount], [0, from + 1]]) {
+    for (let i = range[0]; i < range[1]; i++) if (re.test(doc.lineAt(i).text)) return i;
+  }
+  return -1;
 }
 
 function refreshAll() {
@@ -626,6 +714,9 @@ function activate(ctx) {
   );
 
   let scrollTimer = null, editTimer = null, selTimer = null, colorTimer = null;
+  const clock = setInterval(showStatus, 15000);   // "ends 3:42 PM" in the status bar moves with the clock
+  if (clock.unref) clock.unref();
+  ctx.subscriptions.push({ dispose: () => clearInterval(clock) });
   ctx.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((e) => {
       if (e && isNc(e.document)) { if (!e.document.isUntitled) checks.delete(e.document.fileName); decorate(e); }
@@ -640,8 +731,8 @@ function activate(ctx) {
     }),
     vscode.window.onDidChangeTextEditorSelection((ev) => {
       if (!isNc(ev.textEditor.document)) return;
-      if (!ev.textEditor.visibleRanges.length) update();
-      else if (!selTimer) selTimer = setTimeout(() => { selTimer = null; viewer.push(); }, 40);
+      // the runtime panel follows the highlighted line (update also moves the toolpath view)
+      if (!selTimer) selTimer = setTimeout(() => { selTimer = null; update(); }, 40);
     }),
     vscode.workspace.onDidChangeTextDocument((ev) => {
       if (!isNc(ev.document)) return;

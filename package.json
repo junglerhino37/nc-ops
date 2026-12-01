@@ -1,8 +1,8 @@
 {
   "name": "nc-ops",
-  "displayName": "NC Ops — CNC operations & cycle time",
+  "displayName": "SoftJaw G Code Editor",
   "description": "Bookmarks for every operation in a posted CNC / G-code program with a predicted run time, color-coded G-code, a 3D toolpath view you can play, and a front end for NC Check (crashes, gouges, rapids through material, air cutting by line).",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "softjaw",
   "author": {
     "name": "Chris Rouxel",
@@ -70,7 +70,7 @@
       "activitybar": [
         {
           "id": "ncOps",
-          "title": "NC Ops",
+          "title": "SoftJaw G Code Editor",
           "icon": "media/ops.svg"
         }
       ]
@@ -100,88 +100,88 @@
       {
         "command": "ncOps.toggleInline",
         "title": "Toggle times next to operations",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(clock)"
       },
       {
         "command": "ncOps.toggleListTimes",
         "title": "Toggle times in the operations list",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(list-flat)"
       },
       {
         "command": "ncOps.toggleFollow",
         "title": "Toggle follow scroll",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(pin)"
       },
       {
         "command": "ncOps.refresh",
         "title": "Reload machine numbers and recompute",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(refresh)"
       },
       {
         "command": "ncOps.nextOp",
         "title": "Next operation",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(arrow-down)"
       },
       {
         "command": "ncOps.prevOp",
         "title": "Previous operation",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(arrow-up)"
       },
       {
         "command": "ncOps.showTimeline",
         "title": "Show runtime panel",
-        "category": "NC Ops"
+        "category": "SoftJaw G Code Editor"
       },
       {
         "command": "ncOps.calibrate",
         "title": "Fit times to my machine…",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(beaker)"
       },
       {
         "command": "ncOps.openToolpath",
         "title": "Open the toolpath in an editor tab",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(screen-full)"
       },
       {
         "command": "ncOps.showToolpath",
         "title": "Show toolpath",
-        "category": "NC Ops"
+        "category": "SoftJaw G Code Editor"
       },
       {
         "command": "ncOps.toggleColorCode",
         "title": "Toggle color-coded G-code",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(symbol-color)"
       },
       {
         "command": "ncOps.check",
         "title": "Check with NC Check",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(shield)"
       },
       {
         "command": "ncOps.openCheckViewer",
         "title": "Open the NC Check stock viewer",
-        "category": "NC Ops",
+        "category": "SoftJaw G Code Editor",
         "icon": "$(package)"
       },
       {
         "command": "ncOps.openCheckReport",
         "title": "Open the NC Check report",
-        "category": "NC Ops"
+        "category": "SoftJaw G Code Editor"
       },
       {
         "command": "ncOps.clearCheck",
         "title": "Clear the NC Check results",
-        "category": "NC Ops"
+        "category": "SoftJaw G Code Editor"
       }
     ],
     "menus": {
@@ -281,7 +281,7 @@
       }
     ],
     "configuration": {
-      "title": "NC Ops",
+      "title": "SoftJaw G Code Editor",
       "properties": {
         "ncOps.inlineTimes": {
           "type": "boolean",
@@ -388,7 +388,7 @@
         "ncOps.check.folder": {
           "type": "string",
           "default": "",
-          "description": "The NC Check folder (https://github.com/junglerhino37/nc-check), set up once with its setup.ps1 or setup.sh. ~ and ${workspaceFolder} work. Empty: NC Ops asks the first time you check a program."
+          "description": "The NC Check folder (https://github.com/junglerhino37/nc-check), set up once with its setup.ps1 or setup.sh. ~ and ${workspaceFolder} work. Empty: SoftJaw G Code Editor asks the first time you check a program."
         },
         "ncOps.check.python": {
           "type": "string",
@@ -411,7 +411,7 @@
     "colors": [
       {
         "id": "ncOps.rapid",
-        "description": "NC Ops: rapid moves (G0) and their X/Y/Z.",
+        "description": "SoftJaw G Code Editor: rapid moves (G0) and their X/Y/Z.",
         "defaults": {
           "dark": "#F0686B",
           "light": "#C72E2E",
@@ -421,7 +421,7 @@
       },
       {
         "id": "ncOps.cutting",
-        "description": "NC Ops: cutting moves (G1, G2, G3, canned cycles) and their X/Y/Z.",
+        "description": "SoftJaw G Code Editor: cutting moves (G1, G2, G3, canned cycles) and their X/Y/Z.",
         "defaults": {
           "dark": "#5AA9F0",
           "light": "#1F6FC5",
@@ -431,7 +431,7 @@
       },
       {
         "id": "ncOps.setupCode",
-        "description": "NC Ops: other G codes (units, planes, offsets, compensation) and their words.",
+        "description": "SoftJaw G Code Editor: other G codes (units, planes, offsets, compensation) and their words.",
         "defaults": {
           "dark": "#4EC9B0",
           "light": "#16825D",
@@ -441,7 +441,7 @@
       },
       {
         "id": "ncOps.mCode",
-        "description": "NC Ops: M codes (spindle, coolant, machine functions).",
+        "description": "SoftJaw G Code Editor: M codes (spindle, coolant, machine functions).",
         "defaults": {
           "dark": "#C586C0",
           "light": "#A635A0",
@@ -451,7 +451,7 @@
       },
       {
         "id": "ncOps.stop",
-        "description": "NC Ops: stops and program end (M0, M1, M2, M30).",
+        "description": "SoftJaw G Code Editor: stops and program end (M0, M1, M2, M30).",
         "defaults": {
           "dark": "#FFA657",
           "light": "#B35900",
@@ -461,7 +461,7 @@
       },
       {
         "id": "ncOps.stopBackground",
-        "description": "NC Ops: background behind stops.",
+        "description": "SoftJaw G Code Editor: background behind stops.",
         "defaults": {
           "dark": "#FFA65733",
           "light": "#FFA65740",
@@ -471,7 +471,7 @@
       },
       {
         "id": "ncOps.tool",
-        "description": "NC Ops: tool numbers (T) and tool changes (M6).",
+        "description": "SoftJaw G Code Editor: tool numbers (T) and tool changes (M6).",
         "defaults": {
           "dark": "#E5C07B",
           "light": "#8A6100",
@@ -481,7 +481,7 @@
       },
       {
         "id": "ncOps.feed",
-        "description": "NC Ops: feed rates (F).",
+        "description": "SoftJaw G Code Editor: feed rates (F).",
         "defaults": {
           "dark": "#98C379",
           "light": "#3F7F3F",
@@ -491,7 +491,7 @@
       },
       {
         "id": "ncOps.speed",
-        "description": "NC Ops: spindle speeds (S).",
+        "description": "SoftJaw G Code Editor: spindle speeds (S).",
         "defaults": {
           "dark": "#B8A1E3",
           "light": "#6B4FBB",
@@ -501,7 +501,7 @@
       },
       {
         "id": "ncOps.blockNumber",
-        "description": "NC Ops: block numbers (N) and program numbers (O).",
+        "description": "SoftJaw G Code Editor: block numbers (N) and program numbers (O).",
         "defaults": {
           "dark": "#6E7681",
           "light": "#9AA0A6",
@@ -511,7 +511,7 @@
       },
       {
         "id": "ncOps.comment",
-        "description": "NC Ops: comments.",
+        "description": "SoftJaw G Code Editor: comments.",
         "defaults": {
           "dark": "#6A9955",
           "light": "#5F7F4F",

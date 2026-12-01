@@ -1,14 +1,16 @@
-# NC Ops for VS Code
+# SoftJaw G Code Editor for VS Code
+
+*(Formerly NC Ops.)*
 
 **Bookmarks for every operation in a posted CNC program, each with a predicted run time, color-coded G-code, and the
 toolpath in 3D.**
 
-Open a posted G-code file (`.nc`, `.hnc`, `.tap`, `.ngc`, …) and NC Ops lists its operations in a side panel, like
+Open a posted G-code file (`.nc`, `.hnc`, `.tap`, `.ngc`, …) and SoftJaw G Code Editor lists its operations in a side panel, like
 bookmarks. Next to each one is how long it will take on the machine. The times come from a look-ahead motion model,
 the way a modern control actually moves, not from distance ÷ feed. As you scroll, a second panel shows the predicted
 runtime at the line you're looking at, so you can hold it up against the control's own runtime readout.
 
-![NC Ops: the operations list, the time on each op's line, and the runtime panel](images/overview.jpg)
+![SoftJaw G Code Editor: the operations list, the time on each op's line, and the runtime panel](images/overview.jpg)
 
 ## See it work
 
@@ -90,7 +92,7 @@ machines), with the plane's X and Y vectors, or with Euler angles.
 
 [NC Check](https://github.com/junglerhino37/nc-check) is a free checker that replays a posted program against a voxel
 model of the stock, tool and holder included. It finds crashes, gouges, rapids through material, vise contact and air
-cutting. NC Ops is its front end: **Check with NC Check** (the shield in the Operations or Toolpath panel title, or
+cutting. SoftJaw G Code Editor is its front end: **Check with NC Check** (the shield in the Operations or Toolpath panel title, or
 **✓ Check** in the toolpath view) sends the open program to it and shows what it finds where you're working:
 
 - **In the editor:** each finding is an error on its line, in the **Problems** panel and as a squiggle.
@@ -106,7 +108,7 @@ To set it up:
 1. Get NC Check and run its setup once (see [its README](https://github.com/junglerhino37/nc-check#install)).
 2. Export the job's **check bundle** (the part, stock, fixtures and tools) into a folder beside the program, for
    example `bundle/`. Fusion users run NC Check's *ExportCheckBundle* script.
-3. Click **Check with NC Check**. The first time, NC Ops asks where NC Check is (`ncOps.check.folder`). If it
+3. Click **Check with NC Check**. The first time, SoftJaw G Code Editor asks where NC Check is (`ncOps.check.folder`). If it
    can't find the bundle beside the program, it asks for that once too and remembers it for that file.
 
 Results go beside the program in `<program>.nccheck/`. A check run from the command line into that folder shows up
@@ -127,9 +129,14 @@ when you open the program. A check older than the program says so on every findi
 - **Times in the editor.** `⏱ 9:38 · @ 0:08:12` at the end of each operation's line: how long it takes and the
   runtime when it starts. Turn this on or off with the clock button in the panel title, or click the clock in the
   status bar.
-- **Runtime here, as you scroll.** The predicted runtime at the top line of the editor, with its N block number. It
-  also shows which operation you're in, how far through it you are, and the time left. The op list scrolls along
-  with you.
+- **Runtime here, and when it ends.** The predicted runtime at the highlighted line (the cursor; the top line of the
+  editor when the cursor is scrolled off), with its N block number. Under it, **Program ends at 3:42 PM**: the clock
+  time the program finishes if that line is running now, updated every second, and the time that op ends. It also
+  shows which operation you're in, how far through it you are, and the time left. The op list scrolls along with
+  you, and the status bar shows the end time too.
+- **Go to a line or an N number.** The box at the top of the runtime panel: type `54938` for that line of the file,
+  or `N54927` for that block (the next one after the cursor), and press Enter. (VS Code's own Ctrl+G goes to a line
+  too.)
 - **Bookmark marks** in the gutter and the scrollbar, so op boundaries are easy to see in a 300,000-line file.
 - **Color-coded G-code**: rapids red, cuts blue, stops highlighted, with a hover that explains each code.
 - **The toolpath in 3D**, which spins, hides rapids and points, plays the program at its predicted speed, has a
@@ -145,20 +152,20 @@ when you open the program. A check older than the program says so on every findi
 
 ## Install
 
-- **VS Code Marketplace:** search for **NC Ops** in the Extensions view, or run `ext install softjaw.nc-ops` from
+- **VS Code Marketplace:** search for **SoftJaw G Code Editor** in the Extensions view, or run `ext install softjaw.nc-ops` from
   Quick Open (Ctrl+P).
 - **From a release:** download `nc-ops.vsix` from
   [Releases](https://github.com/junglerhino37/nc-ops/releases/latest), then run
   `code --install-extension nc-ops.vsix` (or *Extensions → … → Install from VSIX*).
 
-Then open a posted program and click the NC Ops icon (a bookmark with a clock) in the activity bar. To try it right
+Then open a posted program and click the SoftJaw G Code Editor icon (a drill bit) in the activity bar. To try it right
 away, open [`examples/demo.nc`](examples/demo.nc), or [`examples/five-sides.nc`](examples/five-sides.nc) for a 3+2
 program.
 
 ## How it finds operations
 
 CAM posts write each operation's name as a comment line, for example `(OP1 Rough 12 bull T3500)` or `(Pocket1)`.
-NC Ops treats every whole-line `( … )` comment as an operation, except the tool list (`(T1 D=0.5 …)`) and the
+SoftJaw G Code Editor treats every whole-line `( … )` comment as an operation, except the tool list (`(T1 D=0.5 …)`) and the
 `(Machine)` block at the top. That matches Autodesk Fusion's posts. If your post writes other comments too, set
 **`ncOps.opHeaderPattern`** to a regular expression that only operation lines match (it's tested against the text
 inside the parentheses).
@@ -194,14 +201,14 @@ On the program they were fitted on, the model lands within 1 s of the control on
 
 ### Fit it to your machine: the wizard
 
-You don't need to know any of these numbers. Click the **beaker** in the Operations panel title (or *NC Ops: Fit
+You don't need to know any of these numbers. Click the **beaker** in the Operations panel title (or *SoftJaw G Code Editor: Fit
 times to my machine…*, or the link under the runtime panel):
 
 1. **Run a program and note the run time** the control shows at the end. That one time is enough to start. For
    sharper numbers, also note the clock at the start of an operation or two; the wizard lists every place you can
    read it.
 2. **Type the times in**, the way the control shows them (`0:33:50`).
-3. Click **Work out my machine's numbers.** NC Ops back-solves the acceleration, corner tolerance, tool change time
+3. Click **Work out my machine's numbers.** SoftJaw G Code Editor back-solves the acceleration, corner tolerance, tool change time
    and cycle-start time that fit your times. It shows each reading before and after, and saves the numbers with one
    click.
 
@@ -224,7 +231,7 @@ skip the test.
 ### A machine file
 
 To share one set of numbers across projects, or to keep them in version control, put them in a machine file and
-point **`ncOps.machineFile`** at it (`~` and `${workspaceFolder}` work). NC Ops watches the file, so new numbers
+point **`ncOps.machineFile`** at it (`~` and `${workspaceFolder}` work). SoftJaw G Code Editor watches the file, so new numbers
 show up as soon as you save it:
 
 ```json
