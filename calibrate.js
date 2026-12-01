@@ -31,7 +31,7 @@ async function openProgram(text) {
 
 function open(ctx, deps) {
   if (panel) { panel.reveal(); panel.post(); return; }
-  const p = vscode.window.createWebviewPanel("ncOps.calibrate", "Fit NC Ops to my machine", vscode.ViewColumn.Active,
+  const p = vscode.window.createWebviewPanel("ncOps.calibrate", "Fit the times to my machine", vscode.ViewColumn.Active,
     { enableScripts: true, retainContextWhenHidden: true });
   p.iconPath = vscode.Uri.file(path.join(ctx.extensionPath, "media", "icon.png"));
   let doc = deps.ncDocument();
@@ -97,7 +97,7 @@ function open(ctx, deps) {
         const c = vscode.workspace.getConfiguration("ncOps");
         for (const [k, setting] of KEYS) if (k !== "rapidIpm") await c.update(setting, last.params[k], vscode.ConfigurationTarget.Global);
         p.webview.postMessage({ type: "saved" });
-        vscode.window.showInformationMessage("NC Ops: your machine's numbers are saved. Every program's times now use them.");
+        vscode.window.showInformationMessage("SoftJaw G Code Editor: your machine's numbers are saved. Every program's times now use them.");
       }
       if (m.type === "saveRapid") {
         const v = parseFloat(m.value);
@@ -118,7 +118,7 @@ function open(ctx, deps) {
         const body = [`Machine: ${machine}`, "", "| Number | Value |", "|---|---|",
           ...KEYS.map(([k, , label, unit]) => `| ${label} | ${P[k]} ${unit} |`), "",
           `Fitted from ${last.points.length} run time${last.points.length > 1 ? "s" : ""} on the control; error ${(last.rmsBefore * 100).toFixed(1)} % before, ${(last.rmsAfter * 100).toFixed(1)} % after.`,
-          "", "_Made with NC Ops' calibration wizard._"].join("\n");
+          "", "_Made with the SoftJaw G Code Editor's calibration wizard._"].join("\n");
         const url = `${REPO}/issues/new?labels=machine&title=${encodeURIComponent("Machine numbers: " + machine)}&body=${encodeURIComponent(body)}`;
         vscode.env.openExternal(vscode.Uri.parse(url));
       }
@@ -160,8 +160,8 @@ function html(webview) {
   details summary { cursor: pointer; margin: 6px 0; }
   .tabs { display: flex; gap: 6px; margin: 14px 0 0; } .tabs button { margin: 0; } .tabs button.off { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
 </style></head><body>
-<h1>Fit NC Ops to your machine</h1>
-<p class="muted">NC Ops predicts run times from a few numbers about your machine: how fast it speeds up, how long a tool change takes. You don't need to know them. Run a program, write down the run time the control shows, type it here, and NC Ops works the numbers out.</p>
+<h1>Fit the times to your machine</h1>
+<p class="muted">SoftJaw G Code Editor predicts run times from a few numbers about your machine: how fast it speeds up, how long a tool change takes. You don't need to know them. Run a program, write down the run time the control shows, type it here, and it works the numbers out.</p>
 
 <div class="tabs"><button id="tabRun">I've run a program</button><button id="tabTest" class="off">Make a test program</button></div>
 
@@ -216,7 +216,7 @@ function html(webview) {
     $('tabRun').classList.toggle('off', which !== 'run'); $('tabTest').classList.toggle('off', which !== 'test'); }
   $('tabRun').onclick = () => tab('run'); $('tabTest').onclick = () => tab('test');
   $('units').onchange = () => { const mm = $('units').value === 'mm'; $('box').value = mm ? 100 : 4; $('feed').value = mm ? 1000 : 40; $('boxU').textContent = mm ? 'mm' : 'in'; $('feedU').textContent = mm ? 'mm/min' : 'in/min'; };
-  function options(sel) { return st.where.map((w) => '<option value="' + w.key + '"' + (w.key === sel ? ' selected' : '') + '>' + esc(w.label) + ' — NC Ops now says ' + hms(w.pred) + '</option>').join(''); }
+  function options(sel) { return st.where.map((w) => '<option value="' + w.key + '"' + (w.key === sel ? ' selected' : '') + '>' + esc(w.label) + ' — now predicted ' + hms(w.pred) + '</option>').join(''); }
   function addRow(key, time) {
     const d = document.createElement('div'); d.className = 'row';
     d.innerHTML = '<select>' + options(key) + '</select><input class="time" placeholder="0:00:00" value="' + esc(time || '') + '"><button class="link">remove</button>';
@@ -226,7 +226,7 @@ function html(webview) {
   function rebuild() {
     $('rows').innerHTML = '';
     if (!st.file) { $('fileName').textContent = 'open the posted program in the editor'; return; }
-    $('fileName').textContent = st.file.name + ' · ' + st.file.ops + ' ops · NC Ops now predicts ' + hms(st.file.total);
+    $('fileName').textContent = st.file.name + ' · ' + st.file.ops + ' ops · now predicted ' + hms(st.file.total);
     if (st.file.isTest) { st.where.filter((w) => w.stop).forEach((w) => addRow(w.key, '')); tab('run'); }
     else addRow('end', '');
   }
@@ -246,7 +246,7 @@ function html(webview) {
   $('saveRapid').onclick = () => vscode.postMessage({ type: 'saveRapid', value: $('rapid').value });
   window.addEventListener('message', (ev) => {
     const m = ev.data;
-    if (m.type === 'state') { const sameFile = st && st.file && m.file && st.file.name === m.file.name && st.where.length === m.where.length; st = m; if (!sameFile) rebuild(); else $('fileName').textContent = st.file.name + ' · ' + st.file.ops + ' ops · NC Ops now predicts ' + hms(st.file.total);
+    if (m.type === 'state') { const sameFile = st && st.file && m.file && st.file.name === m.file.name && st.where.length === m.where.length; st = m; if (!sameFile) rebuild(); else $('fileName').textContent = st.file.name + ' · ' + st.file.ops + ' ops · now predicted ' + hms(st.file.total);
       $('rapidNow').textContent = st.params.rapidIpm; $('rapid').value = st.params.rapidIpm; }
     if (m.type === 'fill') { window.__ex = m.rows.map((r) => r.time); $('rows').innerHTML = ''; m.rows.forEach((r) => addRow(r.key, r.time)); $('ovr').checked = true;
       $('exampleNote').classList.toggle('hidden', !m.example); tab('run'); }

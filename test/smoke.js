@@ -12,6 +12,8 @@ const settings = { colorCode: true, explainCodes: true, inlineTimes: true, showT
 const handlers = {};
 const on = (name) => (fn) => { (handlers[name] = handlers[name] || []).push(fn); return { dispose() {} }; };
 const posted = [], decos = [], revealed = [], colors = {};
+let statusBar = null;
+const model = require("../model");
 let hover = null;
 class Emitter { constructor() { this.l = []; this.event = (f) => this.l.push(f); } fire(x) { this.l.forEach((f) => f(x)); } }
 class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
@@ -43,7 +45,7 @@ const vscode = {
     activeTextEditor: editor, visibleTextEditors: [editor],
     createTextEditorDecorationType: (o) => ({ o, key: (o.color ? o.color.id : "") + (o.fontWeight ? "Bold" : ""), dispose() {} }),
     createTreeView: (id, o) => { treeProvider = o.treeDataProvider; return treeView; },
-    createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
+    createStatusBarItem: () => (statusBar = { show() {}, hide() {}, dispose() {} }),
     createOutputChannel: () => ({ appendLine() {}, clear() {}, show() {}, dispose() {} }),
     registerWebviewViewProvider: (id, p) => { providers[id] = p; if (id === "ncOps.timeline") webviewProvider = p; return { dispose() {} }; },
     createWebviewPanel: (id, title) => { const w = mkWebview(); panels.push({ id, title, w }); return { webview: w, visible: true, reveal() {}, onDidChangeViewState() {}, onDidDispose() {}, set iconPath(v) {} }; },
@@ -138,5 +140,25 @@ async function scrollTo(line) {
   if ((colors["ncOps.rapid"] || []).length) throw new Error("colors stay on when turned off");
   settings.colorCode = true;
   console.log("color-coded: " + shown + "; hover: " + h.md.value.slice(0, 40));
+  // the runtime panel follows the highlighted line and says when the program ends; the go-to box
+  editor.selection = { active: { line: 1254 } }; editor.visibleRanges = [new Range(1240, 0, 1280, 0)];
+  handlers.sel.forEach((f) => f({ textEditor: editor }));
+  await new Promise((r) => setTimeout(r, 60));
+  const st = posted.filter((m) => m && m.ops).pop();
+  if (st.line !== 1255 || !st.atCursor) throw new Error("runtime panel not at the highlighted line: " + st.line);
+  if (Math.abs(st.leftProgramS - (472.65 - 325)) > 3 || !(st.leftOpS > 30 && st.leftOpS < 50)) throw new Error("time left: " + st.leftProgramS + " / " + st.leftOpS);
+  const page = webviewProvider.view.webview.h;
+  if (!/Program ends at/.test(page) || !/id="go"/.test(page) || !/setInterval\(tick, 1000\)/.test(page)) throw new Error("ends-at / go-to box missing");
+  if (!/^\$\(clock\).*ends \d/.test(statusBar.text)) throw new Error("status bar: " + statusBar.text);
+  let target = -1; const g0 = commands["ncOps.goto"]; commands["ncOps.goto"] = (l) => { target = l; };
+  msgHandler({ type: "gotoText", text: "N9" });
+  const n9 = lines.findIndex((x) => /^N9\b/.test(x));
+  if (target !== n9 || n9 < 0) throw new Error("N9 -> " + target + ", expected " + n9);
+  msgHandler({ type: "gotoText", text: "300" });
+  if (target !== 299) throw new Error("line 300 -> " + target);
+  msgHandler({ type: "gotoText", text: "N999999" });
+  commands["ncOps.goto"] = g0;
+  if (target !== 299 || !posted.some((m) => m && m.type === "gotoMiss")) throw new Error("a missing N number should say so");
+  console.log(`runtime at line ${st.line}: ${model.dur(st.leftProgramS)} to go, op ${model.dur(st.leftOpS)}; status "${statusBar.text}"; go to N9 -> line ${n9 + 1}, line 300, N999999 not found`);
   console.log("smoke ok");
 })().catch((e) => { console.error(e); process.exit(1); });

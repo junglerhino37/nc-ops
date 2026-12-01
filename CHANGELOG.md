@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (2026-11-30)
+
+- **Renamed to SoftJaw G Code Editor** (it was NC Ops), with a new icon: a twist drill on the toolpath it cut. The
+  extension id (`softjaw.nc-ops`) and every `ncOps.*` setting stay the same, so nothing needs setting up again.
+- **When the program ends, on the clock.** The runtime panel shows **Program ends at 3:42 PM · 12:48 to go**: the
+  time the program finishes if the highlighted line is running now. It moves with the clock (every second) and with
+  the cursor, and the op line under it says when that op ends. The status bar shows the end time too.
+- **The runtime panel follows the highlighted line** (the cursor), not the top of the view; when the cursor is
+  scrolled off it falls back to the top of the view, and it says which.
+- **Go to a line or an N number**: a box at the top of the runtime panel. `54938` goes to that line, `N54927` to
+  that block.
+- The panel's footer shows the version (SoftJaw G Code Editor 0.7.0).
+
 ## 0.6.0 (2026-11-29)
 
 - **NC Ops is a front end for [NC Check](https://github.com/junglerhino37/nc-check)**, the free checker that replays a posted
