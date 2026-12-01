@@ -159,6 +159,17 @@ async function scrollTo(line) {
   if (target !== 299) throw new Error("line 300 -> " + target);
   msgHandler({ type: "gotoText", text: "N999999" });
   commands["ncOps.goto"] = g0;
+  // dragging the op's line: the cursor goes to the line running at that point of the op
+  const r0 = st.ops, k = st.current, o = r0[k];
+  msgHandler({ type: "seek", op: k, frac: 0.5 });
+  const sl = editor.selection.active.line, sst = posted.filter((m) => m && m.ops);
+  msgHandler({ type: "seek", op: k, frac: 0 });
+  if (editor.selection.active.line !== o.line) throw new Error("seek 0 -> " + editor.selection.active.line + ", expected the op line " + o.line);
+  msgHandler({ type: "seek", op: k, frac: 1 });
+  const last = k + 1 < r0.length ? r0[k + 1].line - 1 : lines.length - 1;
+  if (!(sl > o.line && sl < editor.selection.active.line && editor.selection.active.line <= last)) throw new Error("seek 0.5 -> " + sl + ", 1 -> " + editor.selection.active.line + " in " + o.line + ".." + last);
+  if (!/type: 'seek'/.test(page) || !/setPointerCapture/.test(page)) throw new Error("the op line is not draggable");
+  console.log(`drag the op line: 0 -> line ${o.line + 1}, 0.5 -> line ${sl + 1}, 1 -> line ${editor.selection.active.line + 1}`);
   if (target !== 299 || !posted.some((m) => m && m.type === "gotoMiss")) throw new Error("a missing N number should say so");
   console.log(`runtime at line ${st.line}: ${model.dur(st.leftProgramS)} to go, op ${model.dur(st.leftOpS)}; status "${statusBar.text}"; go to N9 -> line ${n9 + 1}, line 300, N999999 not found`);
   console.log("smoke ok");

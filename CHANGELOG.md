@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2 (2026-11-30)
+
+- **Drag the red line** along an op's bar to move through the op: the cursor goes to the line running at that point,
+  and the runtime, "Program ends at" and the toolpath follow. Press on any op's bar to jump into it partway.
+- The panel's footer shows SoftJaw G Code Editor 0.7.2.
+
 ## 0.7.1 (2026-11-30)
 
 - **A red line on the op you are in** slides along that op's bar in the runtime panel's list as the highlighted line
