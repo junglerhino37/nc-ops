@@ -156,6 +156,16 @@ class TimelineView {
         if (i < 0) view.webview.postMessage({ type: "gotoMiss", text: m.text });
         else vscode.commands.executeCommand("ncOps.goto", i);
       }
+      if (m.type === "seek") {   // the op's bar dragged: the cursor goes to the line running at that point of the op
+        const ed = ncEditor();
+        const doc = ed ? ed.document : tree.doc;
+        if (!doc || doc.isClosed) return;
+        const line = seekLine(result(doc), m.op, m.frac);
+        if (line < 0) return;
+        const pos = new vscode.Position(line, 0);
+        const put = (e) => { e.selection = new vscode.Selection(pos, pos); e.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenterIfOutsideViewport); };
+        if (ed) put(ed); else vscode.window.showTextDocument(doc, { preserveFocus: true }).then(put);   // keep the drag in the panel
+      }
       if (m.type === "ready") { this.last = null; update(true); }
       if (m.type === "calibrate") vscode.commands.executeCommand("ncOps.calibrate");
     });
@@ -190,10 +200,10 @@ function html(webview) {
   .row { display: flex; gap: 6px; align-items: baseline; }
   .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .t { font-variant-numeric: tabular-nums; }
-  .track { position: relative; margin-top: 3px; }
+  .track { position: relative; padding: 4px 0; margin-top: -1px; cursor: ew-resize; touch-action: none; }   /* drag along it to move through the op */
   .mini { height: 3px; background: var(--vscode-progressBar-background); opacity: .55; border-radius: 2px; }
   /* where the highlighted line is in this op: slides along the op's bar */
-  .pos { display: none; position: absolute; top: -3px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px;
+  .pos { display: none; position: absolute; top: 1px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px;
          background: var(--vscode-charts-red, #f14c4c); pointer-events: none; }
   li.cur .pos { display: block; }
   .foot { margin-top: 10px; }
@@ -230,6 +240,17 @@ function html(webview) {
     return days === 0 ? txt : days === 1 ? txt + ' tomorrow' : txt + ' in ' + days + ' days';
   };
   let left = null;
+  // dragging the line along an op's bar: it moves under the pointer, and the editor follows (at most every 40 ms)
+  let dragging = null, lastSeek = 0;
+  function seekTo(e, final) {
+    const rc = dragging.tr.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (e.clientX - rc.left) / Math.max(1, rc.width)));
+    document.querySelectorAll('li').forEach((li, j) => li.classList.toggle('cur', j === dragging.i));
+    const ps = document.getElementById('ps' + dragging.i);
+    if (ps) ps.style.left = (100 * f).toFixed(1) + '%';
+    const now = Date.now();
+    if (final || now - lastSeek > 40) { lastSeek = now; vscode.postMessage({type: 'seek', op: dragging.i, frac: f}); }
+  }
   function tick() {
     if (!left) return;
     const pe = document.getElementById('pe'), oe = document.getElementById('oe');
@@ -262,6 +283,14 @@ function html(webview) {
         + '<div class="fit small"><a id="fitLink">Times off on your machine? Fit them to it</a></div>';
       document.getElementById('fitLink').addEventListener('click', () => vscode.postMessage({type: 'calibrate'}));
       document.querySelectorAll('li').forEach(li => li.addEventListener('click', () => vscode.postMessage({type: 'goto', line: +li.dataset.line})));
+      document.querySelectorAll('.track').forEach((tr, i) => {
+        tr.title = 'Drag to move through this op';
+        tr.addEventListener('click', (e) => e.stopPropagation());   // not the jump to the op's first line
+        tr.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); tr.setPointerCapture(e.pointerId); dragging = { tr, i }; seekTo(e, false); });
+        tr.addEventListener('pointermove', (e) => { if (dragging && dragging.tr === tr) seekTo(e, false); });
+        tr.addEventListener('pointerup', (e) => { if (dragging && dragging.tr === tr) { seekTo(e, true); dragging = null; } });
+        tr.addEventListener('pointercancel', () => { dragging = null; });
+      });
     }
     document.getElementById('rt').textContent = s.hereHms;
     document.getElementById('blk').textContent = (s.block ? s.block + '  ·  ' : '') + 'line ' + s.line + '  ·  predicted runtime at '
@@ -271,7 +300,7 @@ function html(webview) {
     const frac = cur ? Math.min(1, Math.max(0, s.intoOp / Math.max(1, cur.seconds))) : 0;
     document.getElementById('pb').style.width = (100 * frac).toFixed(1) + '%';
     const ps = cur ? document.getElementById('ps' + s.current) : null;
-    if (ps) ps.style.left = (100 * frac).toFixed(1) + '%';
+    if (ps && !dragging) ps.style.left = (100 * frac).toFixed(1) + '%';
     document.getElementById('od').textContent = cur
       ? s.intoDur + ' into ' + cur.dur + '  ·  ' + s.leftDur + ' left in op'
       : '';
@@ -540,6 +569,17 @@ function topLine(editor, r) {
   const k = model.opAt(r, top + 5);
   if (k >= 0 && r.ops[k].line > top) return r.ops[k].line;
   return top;
+}
+
+// the line running at a fraction of op k's time: the last line of the op that starts before that time (0: the op's own line)
+function seekLine(r, k, frac) {
+  const o = r.ops[k];
+  if (!o) return -1;
+  const end = k + 1 < r.ops.length ? r.ops[k + 1].line : r.nLines;
+  const t = o.start + Math.min(1, Math.max(0, +frac || 0)) * o.seconds;
+  let lo = o.line, hi = Math.max(o.line, end - 1);
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (r.lineStart[mid] < t) lo = mid; else hi = mid - 1; }
+  return lo;
 }
 
 // the toolpath follows the cursor while it is on screen, else the line at the top of the view (like the runtime panel)
