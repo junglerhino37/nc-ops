@@ -148,6 +148,7 @@ async function scrollTo(line) {
   if (st.line !== 1255 || !st.atCursor) throw new Error("runtime panel not at the highlighted line: " + st.line);
   if (Math.abs(st.leftProgramS - (472.65 - 325)) > 3 || !(st.leftOpS > 30 && st.leftOpS < 50)) throw new Error("time left: " + st.leftProgramS + " / " + st.leftOpS);
   const page = webviewProvider.view.webview.h;
+  if (!/class="pos" id="ps' \+ i/.test(page) || !/ps\.style\.left/.test(page)) throw new Error("op position line missing");
   if (!/Program ends at/.test(page) || !/id="go"/.test(page) || !/setInterval\(tick, 1000\)/.test(page)) throw new Error("ends-at / go-to box missing");
   if (!/^\$\(clock\).*ends \d/.test(statusBar.text)) throw new Error("status bar: " + statusBar.text);
   let target = -1; const g0 = commands["ncOps.goto"]; commands["ncOps.goto"] = (l) => { target = l; };
