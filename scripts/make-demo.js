@@ -9,7 +9,7 @@ let n = 0;
 const f = (v) => (Math.round(v * 10000) / 10000).toFixed(4).replace(/0+$/, "").replace(/\.$/, ".");
 const N = (s) => out.push(`N${++n} ${s}`);
 
-out.push("%", "O1001 (NC OPS DEMO)", "(T1 D=2. CR=0. - face mill)", "(T2 D=0.5 CR=0. - flat end mill)",
+out.push("%", "O1001 (SOFTJAW DEMO)", "(T1 D=2. CR=0. - face mill)", "(T2 D=0.5 CR=0. - flat end mill)",
   "(T3 D=0.25 CR=0.125 - ball end mill)", "(T4 D=0.201 - drill)");
 N("G90 G17 G40 G80"); N("G20");
 
