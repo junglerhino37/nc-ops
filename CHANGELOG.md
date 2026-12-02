@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 (2026-12-01)
+
+- **On the VS Code Marketplace.** Search for **SoftJaw G Code Editor** in the Extensions view, publisher SoftJaw
+  Design. The extension id is now `softjawdesign.nc-ops` (it was `softjaw.nc-ops`). If you installed an earlier
+  version from a .vsix, uninstall that one first so the two don't run side by side. The `ncOps.*` settings are
+  unchanged.
+
 ## 0.7.2 (2026-11-30)
 
 - **Drag the red line** along an op's bar to move through the op: the cursor goes to the line running at that point,
