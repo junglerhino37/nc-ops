@@ -2,7 +2,7 @@
   "name": "nc-ops",
   "displayName": "SoftJaw G Code Editor",
   "description": "Bookmarks for every operation in a posted CNC / G-code program with a predicted run time, color-coded G-code, a 3D toolpath view you can play, and a front end for NC Check (crashes, gouges, rapids through material, air cutting by line).",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "publisher": "softjawdesign",
   "author": {
     "name": "Chris Rouxel",

@@ -161,7 +161,7 @@ function fit(text, readings, base, opts) {
   const points = pts.map((p, i) => ({ label: p.label, line: p.line, real: p.seconds, before: before[i], after: after[i] }));
   const rel = (key) => Math.sqrt(points.reduce((s, p) => s + ((p[key] - p.real) / p.real) ** 2, 0) / points.length);
   const notes = [];
-  if (pts.length === 1) notes.push("With one time, the total comes out right, but NC Ops can't tell acceleration and tool change time apart, so the split between them is a best guess. Add the clock at the start of an operation or two to separate them.");
+  if (pts.length === 1) notes.push("With one time, the total comes out right, but it can't tell acceleration and tool change time apart, so the split between them is a best guess. Add the clock at the start of an operation or two to separate them.");
   if (!seen.toolChangeS) notes.push("No tool change falls between your times, so the tool change time was not changed.");
   if (seen.toolChangeS && st.filter((s) => s.dm6).length < 2 && pts.length < 3) notes.push("Only one stretch crosses tool changes, so the tool change time is a rough split; a reading just before and just after a tool change pins it down.");
   if (devAlt - (best.cost - devPrior(best.dev)) < 1) notes.push("Your times don't tell corner tolerances apart, so it stays near 0.002 in. That's normal: the acceleration absorbs it.");
@@ -195,8 +195,8 @@ function makeTestProgram(o) {
   const stops = [];
   const stop = (label) => { stops.push({ label, line: L.length }); B(`M0 (STOP ${stops.length} - READ THE RUN TIME)`); };
   const h = box / 2;
-  L.push("%", "O9001 (NC OPS TEST)");
-  L.push("( NC Ops timing test. AIR CUT: Z stays at machine home, no spindle, no coolant.)",
+  L.push("%", "O9001 (SOFTJAW TIMING TEST)");
+  L.push("( SoftJaw G Code Editor timing test. AIR CUT: Z stays at machine home, no spindle, no coolant.)",
     "( Check it in your simulator first. Clear the table travel, or set a small box.)",
     "( At every M0 stop, write down the run time shown on the control, then press Cycle Start.)",
     "( Run it at 100 percent feed and rapid override.)");

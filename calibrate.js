@@ -1,5 +1,5 @@
 "use strict";
-// "Fit NC Ops to my machine": a wizard in an editor tab. The user types the run times the control showed (the end of a
+// "Fit the times to my machine": a wizard in an editor tab. The user types the run times the control showed (the end of a
 // program they ran, and optionally the start of an op or an M0 stop), or first makes a short test program and runs it.
 // fit.js back-solves the machine numbers; one click saves them to the user's settings.
 const vscode = require("vscode");
@@ -48,7 +48,7 @@ function open(ctx, deps) {
     lines.forEach((l, i) => { if (/\bM0?0\b/.test(l.replace(/\(.*?\)/g, ""))) where.push({ key: "m0" + i, line: i, label: `Stop ${++k} (M0, line ${i + 1})${opName(r, i)}`, pred: r.lineStart[i], stop: true }); });
     where.sort((a, b) => a.line - b.line);
     where.push({ key: "end", line: r.nLines, label: "End of the program", pred: r.total });
-    const isTest = /\(NC OPS TEST\)/.test(lines.slice(0, 3).join(" "));
+    const isTest = /\((NC OPS|SOFTJAW TIMING) TEST\)/.test(lines.slice(0, 3).join(" "));
     return { type: "state", file: { name: path.basename(doc.fileName) || "Untitled", total: r.total, ops: r.ops.length, isTest }, where, params, keys: KEYS };
   };
   const opName = (r, i) => { const k = model.opAt(r, i); return k >= 0 ? ` after “${r.ops[k].name}”` : ""; };

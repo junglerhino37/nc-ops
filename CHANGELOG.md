@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4 (2026-12-02)
+
+- The last places the old name showed: the test program the calibration wizard writes is now
+  `O9001 (SOFTJAW TIMING TEST)` (a test program saved from an earlier version is still recognised), the hover for an
+  unknown G code and the M140 note say "the editor", and the demo programs are `(SOFTJAW DEMO)`.
+- First release published to the Marketplace by the release workflow (Trusted Publishing).
+
 ## 0.7.3 (2026-12-01)
 
 - **On the VS Code Marketplace.** Search for **SoftJaw G Code Editor** in the Extensions view, publisher SoftJaw

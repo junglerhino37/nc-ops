@@ -134,7 +134,7 @@ const M_CODES = {
   6: "Tool change (to the T on this line or the last one)",
   7: "Mist coolant on", 8: "Flood coolant on", 9: "Coolant off",
   19: "Spindle orient",
-  140: "Hurco: Z to home before the rotaries turn (NC Ops counts a fixed time for it)",
+  140: "Hurco: Z to home before the rotaries turn (the editor counts a fixed time for it)",
 };
 const WORDS = {
   X: "X position", Y: "Y position", Z: "Z position", A: "A axis angle (degrees)", B: "B axis angle (degrees)", C: "C axis angle (degrees)",
@@ -151,7 +151,7 @@ function explain(line, col, mode, units) {
   while ((m = WORD.exec(code))) {
     if (col < m.index || col > m.index + m[0].length) continue;
     const L = m[1].toUpperCase(), v = parseFloat(m[2]), word = L + m[2];
-    if (L === "G") return G_CODES[v] ? `**${word}**: ${G_CODES[v]}` : `**${word}**: a G code NC Ops doesn't know`;
+    if (L === "G") return G_CODES[v] ? `**${word}**: ${G_CODES[v]}` : `**${word}**: a G code the editor doesn't know`;
     if (L === "M") return M_CODES[v] ? `**${word}**: ${M_CODES[v]}` : `**${word}**: a machine function (M code); check your control's manual`;
     if (L === "F") return `**${word}**: feed rate, ${v} ${units === "mm" ? "mm/min" : "in/min"}`;
     if (L === "S") return `**${word}**: spindle speed, ${v} rpm`;

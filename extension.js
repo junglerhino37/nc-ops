@@ -18,7 +18,7 @@ function cfg() { return vscode.workspace.getConfiguration("ncOps"); }
 function isNc(doc) {
   if (!doc || doc.uri.scheme === "output") return false;
   if (doc.languageId === "gcode") return true;
-  if (doc.isUntitled && /(NC OPS TEST)/.test(doc.lineAt(Math.min(1, doc.lineCount - 1)).text)) return true;
+  if (doc.isUntitled && /((NC OPS|SOFTJAW TIMING) TEST)/.test(doc.lineAt(Math.min(1, doc.lineCount - 1)).text)) return true;
   const ext = path.extname(doc.fileName).toLowerCase();
   return (cfg().get("fileExtensions") || []).map((e) => e.toLowerCase()).includes(ext);
 }

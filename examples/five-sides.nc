@@ -1,5 +1,5 @@
 %
-O2002 (NC OPS 3+2 DEMO)
+O2002 (SOFTJAW 3+2 DEMO)
 (T1 D=0.25 CR=0. - flat end mill)
 (T2 D=0.125 CR=0. - flat end mill)
 N1 G90 G17 G40 G80

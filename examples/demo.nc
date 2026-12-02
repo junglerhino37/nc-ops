@@ -1,5 +1,5 @@
 %
-O1001 (NC OPS DEMO)
+O1001 (SOFTJAW DEMO)
 (T1 D=2. CR=0. - face mill)
 (T2 D=0.5 CR=0. - flat end mill)
 (T3 D=0.25 CR=0.125 - ball end mill)
