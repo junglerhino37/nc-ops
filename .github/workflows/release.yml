@@ -1,11 +1,16 @@
 # Push a tag like v0.1.1 (matching package.json's version) to test, package, attach nc-ops.vsix to a GitHub release,
-# and publish to the VS Code Marketplace (secret VSCE_PAT) and Open VSX (secret OVSX_PAT) when those secrets exist.
+# and publish it to the VS Code Marketplace, and to Open VSX when the secret OVSX_PAT exists.
+# The Marketplace step uses Trusted Publishing (OIDC, no token): the publisher softjawdesign has a policy for this repo
+# and this file (release.yml). Run it by hand (workflow_dispatch) to check the login: it packages main and skips a
+# version the Marketplace already has, so nothing changes.
 name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -15,23 +20,22 @@ jobs:
         with:
           node-version: 20
       - name: Tag matches package.json
+        if: github.event_name == 'push'
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - run: npm test
       - run: npx --yes @vscode/vsce@3.2.1 package -o nc-ops.vsix
       - name: GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             && gh release upload "$GITHUB_REF_NAME" nc-ops.vsix --clobber \
-            || gh release create "$GITHUB_REF_NAME" nc-ops.vsix --title "NC Ops $GITHUB_REF_NAME" --notes-file CHANGELOG.md
+            || gh release create "$GITHUB_REF_NAME" nc-ops.vsix --title "SoftJaw G Code Editor $GITHUB_REF_NAME" --notes-file CHANGELOG.md
       - name: VS Code Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        if: env.VSCE_PAT != ''
-        run: npx --yes @vscode/vsce@3.2.1 publish --packagePath nc-ops.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --packagePath nc-ops.vsix --oidc --skip-duplicate
       - name: Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        if: env.OVSX_PAT != ''
+        if: env.OVSX_PAT != '' && github.event_name == 'push'
         run: npx --yes ovsx@0.10.1 publish nc-ops.vsix -p "$OVSX_PAT"
