@@ -152,7 +152,7 @@ when you open the program. A check older than the program says so on every findi
 
 ## Install
 
-- **VS Code Marketplace:** search for **SoftJaw G Code Editor** in the Extensions view, or run `ext install softjaw.nc-ops` from
+- **VS Code Marketplace:** search for **SoftJaw G Code Editor** in the Extensions view, or run `ext install softjawdesign.nc-ops` from
   Quick Open (Ctrl+P).
 - **From a release:** download `nc-ops.vsix` from
   [Releases](https://github.com/junglerhino37/nc-ops/releases/latest), then run
