@@ -116,8 +116,8 @@ when you open the program. A check older than the program says so on every findi
 
 | Setting | |
 |---|---|
-| `ncOps.check.folder` | the NC Check folder |
-| `ncOps.check.python` | its Python, if not the `.venv` its setup made |
+| `ncOps.check.folder` | the NC Check folder (user settings only) |
+| `ncOps.check.python` | its Python, if not the `.venv` its setup made (user settings only) |
 | `ncOps.check.voxel` | voxel size, mm (0.5; 1 for a quick look) |
 | `ncOps.check.useGpu` | use the GPU checker when PyTorch is installed (on) |
 

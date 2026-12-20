@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.5 (2026-12-20)
+
+- **Security:** `ncOps.check.folder` and `ncOps.check.python` now come only from your own user settings. Before, a
+  folder's `.vscode/settings.json` could set them, so checking a program in a folder from someone else could run a
+  program of their choosing. If you set either one in a workspace's settings, or with `${workspaceFolder}`, set it
+  again in your user settings.
+
 ## 0.7.4 (2026-12-02)
 
 - The last places the old name showed: the test program the calibration wizard writes is now

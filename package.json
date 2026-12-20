@@ -2,7 +2,7 @@
   "name": "nc-ops",
   "displayName": "SoftJaw G Code Editor",
   "description": "Bookmarks for every operation in a posted CNC / G-code program with a predicted run time, color-coded G-code, a 3D toolpath view you can play, and a front end for NC Check (crashes, gouges, rapids through material, air cutting by line).",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "publisher": "softjawdesign",
   "author": {
     "name": "Chris Rouxel",
@@ -50,9 +50,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Only reads the open NC file. In an untrusted folder the workspace's ncOps.machineFile setting is ignored.",
+      "description": "Only reads the open NC file. In an untrusted folder the workspace's ncOps.machineFile setting is ignored. Where NC Check and its Python are comes only from your own user settings, never from a folder's.",
       "restrictedConfigurations": [
-        "ncOps.machineFile"
+        "ncOps.machineFile",
+        "ncOps.check.folder",
+        "ncOps.check.python"
       ]
     }
   },
@@ -387,13 +389,15 @@
         },
         "ncOps.check.folder": {
           "type": "string",
+          "scope": "machine",
           "default": "",
-          "description": "The NC Check folder (https://github.com/junglerhino37/nc-check), set up once with its setup.ps1 or setup.sh. ~ and ${workspaceFolder} work. Empty: SoftJaw G Code Editor asks the first time you check a program."
+          "description": "The NC Check folder (https://github.com/junglerhino37/nc-check), set up once with its setup.ps1 or setup.sh. ~ works. Set in your user settings only. Empty: SoftJaw G Code Editor asks the first time you check a program."
         },
         "ncOps.check.python": {
           "type": "string",
+          "scope": "machine",
           "default": "",
-          "description": "The Python to run NC Check with. Empty: the .venv that NC Check's setup made."
+          "description": "The Python to run NC Check with. Set in your user settings only. Empty: the .venv that NC Check's setup made."
         },
         "ncOps.check.voxel": {
           "type": "number",
