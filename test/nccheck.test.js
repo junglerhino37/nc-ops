@@ -41,6 +41,13 @@ const nc = require("../nccheck.js");
   fs.writeFileSync(path.join(tmp, "bundle", "bundle.json"), "{}");
   assert.strictEqual(nc.findBundle(prog), path.join(tmp, "bundle"), "a folder named bundle wins");
   assert.ok(nc.expand("~/x").startsWith(os.homedir()) && nc.expand("${workspaceFolder}/b", "W") === "W/b");
+  // what runs is the user's choice only: no ${workspaceFolder}, and a folder's settings can't set either path
+  assert.ok(nc.expandUser("~/x").startsWith(os.homedir()) && nc.expandUser("${workspaceFolder}/evil") === "" && nc.expandUser("") === "");
+  const pkg = require("../package.json"), props = [].concat(pkg.contributes.configuration).reduce((a, c) => Object.assign(a, c.properties), {});
+  for (const k of ["ncOps.check.folder", "ncOps.check.python"]) {
+    assert.strictEqual(props[k].scope, "machine", k + " is a user setting only");
+    assert.ok(pkg.capabilities.untrustedWorkspaces.restrictedConfigurations.includes(k), k + " is restricted");
+  }
   console.log("report reading ok");
 
   // a real check, if NC Check is here

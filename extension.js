@@ -465,8 +465,9 @@ async function runCheck() {
   if (doc.isUntitled) { vscode.window.showInformationMessage("NC Check reads the program from disk: save it first."); return; }
   if (doc.isDirty && !(await doc.save())) return;
   if (checkJob) { vscode.window.showInformationMessage("NC Check is already checking a program."); return; }
-  // NC Check itself
-  let folder = nccheck.expand(cfg().get("check.folder"), wsFolder());
+  // NC Check itself. These two say which program runs, so they come only from the user's own settings ("scope": "machine"
+  // in package.json) and ${workspaceFolder} isn't expanded: a folder someone sends you can't choose what runs.
+  let folder = nccheck.expandUser(cfg().get("check.folder"));
   if (!nccheck.isNcCheckFolder(folder)) {
     const pick = await vscode.window.showInformationMessage(
       "SoftJaw G Code Editor sends the program to NC Check, a free checker that replays it against a voxel model of the stock: crashes, gouges, rapids through material, vise contact and air cutting. Where is NC Check?",
@@ -479,7 +480,7 @@ async function runCheck() {
     if (!nccheck.isNcCheckFolder(folder)) { vscode.window.showErrorMessage(`NC Check: there's no check.py in ${folder}. Pick the folder you unzipped NC Check into.`); return; }
     await cfg().update("check.folder", folder, vscode.ConfigurationTarget.Global);
   }
-  const python = nccheck.pythonFor(folder, nccheck.expand(cfg().get("check.python"), wsFolder()));
+  const python = nccheck.pythonFor(folder, nccheck.expandUser(cfg().get("check.python")));
   if (!python) {
     const pick = await vscode.window.showErrorMessage(`NC Check isn't set up yet: run setup.ps1 (Windows) or setup.sh (macOS, Linux) in ${folder} once.`, "How");
     if (pick) vscode.env.openExternal(vscode.Uri.parse(nccheck.RELEASES));

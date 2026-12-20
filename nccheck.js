@@ -124,4 +124,7 @@ function expand(p, ws) {
   return p.trim().replace(/^~(?=$|[\\/])/, os.homedir()).replace(/\$\{workspaceFolder\}/g, ws || "");
 }
 
-module.exports = { KINDS, kindTitle, pythonFor, isNcCheckFolder, isBundle, findBundle, resultsFor, run, readResults, expand, RELEASES };
+/** A path to something that gets run: ~ expanded, and "" if it points into whatever folder is open. */
+function expandUser(p) { return !p || /\$\{workspaceFolder\}/.test(p) ? "" : expand(p); }
+
+module.exports = { KINDS, kindTitle, pythonFor, isNcCheckFolder, isBundle, findBundle, resultsFor, run, readResults, expand, expandUser, RELEASES };
